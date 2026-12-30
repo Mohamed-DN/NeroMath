@@ -1,0 +1,17 @@
+build/
+dist*/
+node_modules/
+vendor/webview2/
+vendor/webview2.zip
+qa/native-cache/
+qa/*.exe
+qa/*.pdf
+qa/*.png
+*.pdb
+*.obj
+*.lib
+*.exp
+*.zip
+*.tgz
+*.user
+.env

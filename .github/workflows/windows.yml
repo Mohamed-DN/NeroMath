@@ -1,0 +1,26 @@
+name: Windows build and editor QA
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build native DLL and local editor
+        shell: powershell
+        run: .\restore-v05.ps1
+      - name: Install pinned QA dependencies
+        run: npm ci --prefix qa --ignore-scripts --no-audit --no-fund
+      - name: Test editor in Edge
+        run: node qa/word-smoke.cjs
+      - name: Upload Windows plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeroMath-windows-x64
+          path: dist-v05/NeroMath
