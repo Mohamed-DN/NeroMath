@@ -1,5 +1,17 @@
 # Changes
 
+## 0.6.0
+
+- Rewrote the entire Windows native host (`NeroMath.dll`) and native QA harness (`NativeQaBlood.exe`) in pure Blood (`blood/src/`) with zero C shims: Notepad++ plugin ABI, Win32 docking panel, atomic file I/O, and direct COM vtable WebView2 + `PrintToPdf` integration.
+- Added DLL module pinning (`GET_MODULE_HANDLE_EX_FLAG_PIN`) to prevent exit-time crashes when Notepad++ calls `FreeLibrary` during teardown.
+- Added automatic draft saving (`%LOCALAPPDATA%\NeroMath\autosave.nmath` + local fallback) and an inline recovery banner.
+- Added on-screen multipage A4 break guides and a live page counter.
+- Added Italian / English UI switching (`IT` / `EN`) persisted locally.
+- Redesigned the interface following unslop/impeccable guidelines: quiet ghost toolbar controls, crisp inline SVG icons, bottom status bar, realistic A4 paper elevation, unified dark mode across chrome and keypad, and structured keypad key groups with `<kbd>` shortcut hints.
+- Added keyboard shortcuts (`Ctrl+M`, `Ctrl+Shift+M`, `Ctrl+Shift+K`, `Ctrl+S`, `Ctrl+O`, `Ctrl+P`, `Ctrl+Shift+E`, `Ctrl+Alt+1/2`) and ARIA `tablist` arrow-key navigation.
+- Fixed duplicate `data-mathid` collisions via a ProseMirror deduplication plugin and prevented empty inline/block math nodes from emitting stray `$$` in Markdown export.
+- Expanded automated QA across Blood unit tests, live `NeroMath.dll` ABI tests, native WebView2 PDF verification, Playwright browser tests, and GitHub Actions CI.
+
 ## 0.5.1
 
 - Docked keypad: sheet on the left, keypad on the right, with a stacked narrow-screen layout and independent scrolling.

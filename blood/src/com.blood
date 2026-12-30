@@ -1,0 +1,221 @@
+/// WebView2 COM interface identifiers, vtable dispatch and callback objects in pure Blood.
+namespace neromath.com
+
+pub const S_OK: i32 = 0
+pub const E_NOINTERFACE: i32 = -2147467262 // 0x80004002
+pub const E_POINTER: i32 = -2147467261     // 0x80004003
+
+pub const ACCESS_KIND_DENY_CORS: i32 = 2
+
+// ── Verified COM IIDs (from WebView2.h 1.0.4402.50) ─────────────────────────────────────────
+
+pub const IID_IUNKNOWN: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x0000_0000_0000_0000u64,
+    hi: 0x4600_0000_0000_00C0u64,
+}
+
+pub const IID_ENV6: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x4857_ACBD_E59E_E362u64,
+    hi: 0xA959_944D_64D3_8E9Au64,
+}
+
+pub const IID_WV2_2: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x4B5E_E670_9E8F_0CF8u64,
+    hi: 0x4C18_E361_E073_BCB2u64,
+}
+
+pub const IID_WV2_3: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x416D_3B92_A0D6_DF20u64,
+    hi: 0x5778_729C_7A43_0CAAu64,
+}
+
+pub const IID_WV2_7: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x45AE_09A3_79C2_4D83u64,
+    hi: 0x4087_A532_7F48_1894u64,
+}
+
+pub const IID_ENV_COMPLETED: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x4BD2_C9D8_4E8A_3389u64,
+    hi: 0x4DC1_6CEE_4F12_B5B6u64,
+}
+
+pub const IID_CTRL_COMPLETED: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x4260_C9B7_6C48_19F3u64,
+    hi: 0x8CF6_E7BD_F5C9_2781u64,
+}
+
+pub const IID_NAV_STARTING: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x432B_F36D_9ADB_E429u64,
+    hi: 0xE376_BD1F_88F8_DC9Du64,
+}
+
+pub const IID_NEW_WINDOW: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x4989_C81C_D4C1_85FEu64,
+    hi: 0x5156_ABA7_3F2D_AF97u64,
+}
+
+pub const IID_WEB_MESSAGE: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x49FA_00E6_5721_3F19u64,
+    hi: 0xD2CB_1EA0_8E89_078Eu64,
+}
+
+pub const IID_PRINT_PDF: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x4D5F_FD8E_CCF1_EF04u64,
+    hi: 0x368C_1BE4_8309_DEB2u64,
+}
+
+pub const IID_NAV_COMPLETED: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x4F98_1C49_D33A_35BFu64,
+    hi: 0x1CFE_3305_6E00_AB93u64,
+}
+
+// ── Indirect COM vtable calls ───────────────────────────────────────────────────────────────
+
+pub extern service ComCall {
+    @indirect fn query_interface(fp: u64, this: u64, iid: neromath.win32.Guid, mut out: u64) -> i32;
+    @indirect fn add_ref(fp: u64, this: u64) -> u32;
+    @indirect fn release(fp: u64, this: u64) -> u32;
+    @indirect fn hr_void(fp: u64, this: u64) -> i32;
+    @indirect fn hr_i32(fp: u64, this: u64, v: i32) -> i32;
+    @indirect fn hr_f64(fp: u64, this: u64, v: f64) -> i32;
+    @indirect fn hr_out_u64(fp: u64, this: u64, mut out: u64) -> i32;
+    @indirect fn hr_rect(fp: u64, this: u64, move r: neromath.win32.Rect) -> i32;
+    @indirect fn hr_wstr(fp: u64, this: u64, @ptr s: [u16]) -> i32;
+    @indirect fn hr_u64_u64(fp: u64, this: u64, a: u64, b: u64) -> i32;
+    @indirect fn hr_handler_token(fp: u64, this: u64, handler: u64, mut token: i64) -> i32;
+    @indirect fn hr_wstr_u64(fp: u64, this: u64, @ptr s: [u16], a: u64) -> i32;
+    @indirect fn hr_wstr_wstr_i32(fp: u64, this: u64, @ptr a: [u16], @ptr b: [u16], c: i32) -> i32;
+    @indirect fn hr_wstr_u64_u64(fp: u64, this: u64, @ptr s: [u16], a: u64, b: u64) -> i32;
+}
+
+/// Reads vtable slot `index` from COM object `obj`.
+pub fn vtbl_slot(obj: u64, index: u64) -> u64 needs { std.Unsafe } {
+    let vtbl = std.ffi.Ptr.from_raw<u64>(obj).read()
+    std.ffi.Ptr.from_raw<u64>(vtbl).read_at(index)
+}
+
+pub fn succeeded(hr: i32) -> bool { hr >= 0 }
+
+pub fn qi(obj: u64, iid: neromath.win32.Guid) -> u64 needs { std.Unsafe, ComCall } {
+    if obj == 0 { return 0 }
+    let out: u64 = 0
+    let hr = ComCall.query_interface(vtbl_slot(obj, 0), obj, iid, mut out)
+    if succeeded(hr) { out } else { 0 }
+}
+
+pub fn add_ref(obj: u64) needs { std.Unsafe, ComCall } {
+    if obj == 0 { return }
+    let _ = ComCall.add_ref(vtbl_slot(obj, 1), obj)
+}
+
+pub fn release(obj: u64) needs { std.Unsafe, ComCall } {
+    if obj == 0 { return }
+    let _ = ComCall.release(vtbl_slot(obj, 2), obj)
+}
+
+// ── COM callback object layout (implemented in pure Blood!) ─────────────────────────────────
+
+/// Heap-allocated COM callback object carrying its own 4-slot vtable inline.
+/// `vtbl_ptr` at offset 0 points to `vtbl[0]` (offset 8) of the same allocation.
+@repr(C)
+@derive(Copy)
+pub struct ComHandler {
+    pub vtbl_ptr: u64
+    pub vtbl: [u64; 4]
+    pub ref_count: u32
+    pub pad0: u32
+    pub iid: neromath.win32.Guid
+    pub ctx: u64
+}
+
+@c_fn("neromath_com_qi")
+pub fn com_qi(this: u64, riid_ptr: u64, ppv_ptr: u64) -> i32 {
+    if ppv_ptr == 0 { return E_POINTER }
+    provide { std.Unsafe } {
+        let ppv = std.ffi.MutPtr.from_raw<u64>(ppv_ptr)
+        ppv.write(0)
+        if this == 0 || riid_ptr == 0 { return E_NOINTERFACE }
+        let want = std.ffi.Ptr.from_raw<neromath.win32.Guid>(riid_ptr).read()
+        let h_ptr = std.ffi.MutPtr.from_raw<ComHandler>(this)
+        let h = h_ptr.read()
+        if want == IID_IUNKNOWN || want == h.iid {
+            let next = h.ref_count + 1
+            h_ptr.write(ComHandler { ref_count: next, ..h })
+            ppv.write(this)
+            return S_OK
+        }
+        E_NOINTERFACE
+    }
+}
+
+@c_fn("neromath_com_addref")
+pub fn com_addref(this: u64) -> u32 {
+    if this == 0 { return 0 }
+    provide { std.Unsafe } {
+        let h_ptr = std.ffi.MutPtr.from_raw<ComHandler>(this)
+        let h = h_ptr.read()
+        let next = h.ref_count + 1
+        h_ptr.write(ComHandler { ref_count: next, ..h })
+        next
+    }
+}
+
+@c_fn("neromath_com_release")
+pub fn com_release(this: u64) -> u32 {
+    if this == 0 { return 0 }
+    provide { std.Unsafe, neromath.win32.Win32 } {
+        let h_ptr = std.ffi.MutPtr.from_raw<ComHandler>(this)
+        let h = h_ptr.read()
+        let next = if h.ref_count > 0 { h.ref_count - 1 } else { 0 }
+        if next == 0 {
+            neromath.win32.heap_dealloc(this)
+            return 0
+        }
+        h_ptr.write(ComHandler { ref_count: next, ..h })
+        next
+    }
+}
+
+pub extern service ComBaseSyms {
+    @c_symbol("neromath_com_qi")
+    fn qi_fn() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
+    @c_symbol("neromath_com_addref")
+    fn addref_fn() -> std.ffi.CFn<fn(u64) -> u32>;
+    @c_symbol("neromath_com_release")
+    fn release_fn() -> std.ffi.CFn<fn(u64) -> u32>;
+}
+
+/// Allocates a ref-counted (initial count = 1) COM callback object implementing `iid`.
+pub fn new_handler(iid: neromath.win32.Guid, invoke_fp: u64, ctx: u64) -> u64
+    needs { std.Unsafe, neromath.win32.Win32, ComBaseSyms }
+{
+    let size = std.mem.size_of<ComHandler>()
+    let raw = neromath.win32.heap_zalloc(size)
+    if raw == 0 { return 0 }
+    let vtbl_addr = raw + 8
+    let obj = ComHandler {
+        vtbl_ptr: vtbl_addr,
+        vtbl: [
+            ComBaseSyms.qi_fn().raw(),
+            ComBaseSyms.addref_fn().raw(),
+            ComBaseSyms.release_fn().raw(),
+            invoke_fp,
+        ],
+        ref_count: 1,
+        pad0: 0,
+        iid,
+        ctx,
+    }
+    std.ffi.MutPtr.from_raw<ComHandler>(raw).write(obj)
+    raw
+}
+
+/// Reads the context pointer carried by a `ComHandler`.
+pub fn handler_ctx(this: u64) -> u64 needs { std.Unsafe } {
+    if this == 0 { return 0 }
+    std.ffi.Ptr.from_raw<ComHandler>(this).read().ctx
+}
+
+test "ComHandler layout places vtbl right after vtbl_ptr" {
+    assert std.mem.size_of<ComHandler>() == 72
+}

@@ -1,0 +1,181 @@
+/// Pure NeroMath host logic: the web-message protocol, Markdown wrapping, theme colours and
+/// navigation policy. No FFI here, so every rule is covered by `blood test`.
+namespace neromath.protocol
+
+/// The only origin the embedded editor may navigate to or post messages from.
+pub const ORIGIN: str = "https://neromath.local/"
+
+/// Largest message or project file accepted from the editor or disk (1 MiB).
+pub const MAX_MESSAGE_BYTES: u64 = 1_048_576
+
+/// A request posted by the editor page as `kind|payload`.
+@derive(Eq, Show)
+pub enum Request {
+    /// Report the Notepad++ editor colours.
+    Theme
+    /// Grow the docked panel.
+    Expand
+    /// Save the editable worksheet (`.nmath` JSON).
+    SaveProject(str)
+    /// Ask the user for a `.nmath` file and send it back.
+    LoadProject
+    /// Save the Markdown export.
+    SaveMarkdown(str)
+    /// Print the worksheet to an A4 PDF.
+    Pdf
+    /// Write a snapshot to the autosave slot.
+    Autosave(str)
+    /// Ask for the autosave slot contents.
+    Restore
+    /// Remove the autosave snapshot after an explicit save or discard.
+    ClearAutosave
+    /// Insert text into the active Scintilla document.
+    Insert(str)
+}
+
+/// Why a message was refused.
+@derive(Copy, Eq, Show)
+pub enum Refusal {
+    Malformed
+    TooLarge
+    Unsupported
+}
+
+/// Returns true when `uri` belongs to the virtual host that serves the bundled assets.
+pub fn allowed_uri(uri: str) -> bool {
+    uri.starts_with(ORIGIN)
+}
+
+/// Parses one `kind|payload` message from the editor.
+pub fn parse(msg: str) -> Result<Request, Refusal> {
+    if msg.len() > MAX_MESSAGE_BYTES { return .Err(.TooLarge) }
+    let p = msg.find("|") catch { NotFound => return .Err(.Malformed) }
+    if p + 1 >= msg.len() { return .Err(.Malformed) }
+    let kind = msg[0..p]
+    let text = msg[p + 1..].clone()
+    match kind {
+        "theme" => .Ok(.Theme),
+        "expand" => .Ok(.Expand),
+        "saveproject" => .Ok(.SaveProject(text)),
+        "loadproject" => .Ok(.LoadProject),
+        "save" => .Ok(.SaveMarkdown(text)),
+        "pdf" => .Ok(.Pdf),
+        "autosave" => .Ok(.Autosave(text)),
+        "restore" => .Ok(.Restore),
+        "clearautosave" => .Ok(.ClearAutosave),
+        "sheet" => .Ok(.Insert("\r\n$text\r\n")),
+        "block" => .Ok(.Insert("\r\n$$$$\r\n$text\r\n$$$$\r\n")),
+        "inline" => .Ok(.Insert("$$$text$$")),
+        "raw" => .Ok(.Insert(text)),
+        _ => .Err(.Unsupported),
+    }
+}
+
+/// The status line shown in the editor for a refusal.
+pub fn refusal_text(r: Refusal) -> str {
+    match r {
+        .Malformed => "error|Formula non valida.",
+        .TooLarge => "error|Messaggio troppo grande.",
+        .Unsupported => "error|Formato non supportato.",
+    }
+}
+
+priv const HEX: [u8; 16] = b"0123456789ABCDEF"
+
+priv fn push_hex_byte(mut out: str, v: u32) {
+    let hi = (v >> 4) & 15
+    let lo = v & 15
+    let bytes: Vec<u8> = [HEX[hi.to_u64()], HEX[lo.to_u64()]]
+    out.push(std.text.from_utf8(bytes) ?? "00")
+}
+
+/// Formats a Win32 `COLORREF` (0x00BBGGRR) as `#RRGGBB`.
+pub fn colorref_hex(c: u32) -> str {
+    let out: str = "#"
+    push_hex_byte(mut out, c & 255)
+    push_hex_byte(mut out, (c >> 8) & 255)
+    push_hex_byte(mut out, (c >> 16) & 255)
+    out
+}
+
+/// The `theme|#bg|#fg` reply for the Notepad++ default style colours.
+pub fn theme_reply(bg: u32, fg: u32) -> str {
+    "theme|${colorref_hex(bg)}|${colorref_hex(fg)}"
+}
+
+/// Splits a `pid:address` anchor written by this module back into its parts.
+pub fn parse_anchor(s: str) -> Option<(u64, u64)> {
+    let p = s.find(":") catch { NotFound => return .None }
+    let pid = std.num.parse_u64(s[0..p]) catch {
+        Malformed { .. } | std.Overflow { .. } => return .None,
+    }
+    let addr = std.num.parse_u64(s[p + 1..]) catch {
+        Malformed { .. } | std.Overflow { .. } => return .None,
+    }
+    if addr == 0 { return .None }
+    .Some((pid, addr))
+}
+
+/// Formats the per-process state anchor.
+pub fn format_anchor(pid: u64, addr: u64) -> str {
+    "$pid:$addr"
+}
+
+/// Height the docked panel should grow to, given the Notepad++ window and current panel height.
+/// Returns 0 when no move is needed and a negative value when the layout is unsuitable.
+pub fn dock_offset(window_height: i64, panel_height: i64) -> i64 {
+    let desired = std.num.min(window_height * 69 / 100, window_height - 170)
+    if desired < panel_height + 40 { return 0 }
+    let offset = std.num.min(desired - panel_height, window_height - 170 - panel_height)
+    if offset <= 0 { -1 } else { offset }
+}
+
+test "allows only the bundled origin" {
+    assert allowed_uri("https://neromath.local/index.html")
+    assert !allowed_uri("https://neromath.local.evil.com/")
+    assert !allowed_uri("https://example.com/")
+    assert !allowed_uri("")
+}
+
+priv fn inserted(msg: str) -> str {
+    match parse(msg) {
+        .Ok(.Insert(t)) => t,
+        _ => "<none>",
+    }
+}
+
+test "wraps inserted formulas as Markdown math" {
+    assert inserted("inline|x^2") == "$$x^2$$"
+    assert inserted("block|\\frac{a}{b}") == "\r\n$$$$\r\n\\frac{a}{b}\r\n$$$$\r\n"
+    assert inserted("sheet|# Titolo") == "\r\n# Titolo\r\n"
+    assert inserted("raw|a|b") == "a|b"
+}
+
+test "parses commands and refuses bad messages" {
+    assert parse("theme|1") == Result<Request, Refusal>.Ok(.Theme)
+    assert parse("pdf|1") == Result<Request, Refusal>.Ok(.Pdf)
+    assert parse("saveproject|{}") == Result<Request, Refusal>.Ok(.SaveProject("{}"))
+    assert parse("autosave|{}") == Result<Request, Refusal>.Ok(.Autosave("{}"))
+    assert parse("nopipe") == Result<Request, Refusal>.Err(.Malformed)
+    assert parse("inline|") == Result<Request, Refusal>.Err(.Malformed)
+    assert parse("evil|x") == Result<Request, Refusal>.Err(.Unsupported)
+}
+
+test "formats theme colours from COLORREF" {
+    assert colorref_hex(0x00FFFFFF) == "#FFFFFF"
+    assert colorref_hex(0x00332211) == "#112233"
+    assert theme_reply(0x001E1E1E, 0x00D4D4D4) == "theme|#1E1E1E|#D4D4D4"
+}
+
+test "round-trips the state anchor" {
+    assert parse_anchor(format_anchor(42, 123456)) == Option<(u64, u64)>.Some((42, 123456))
+    assert parse_anchor("42:0").is_none()
+    assert parse_anchor("junk").is_none()
+}
+
+test "computes the dock growth" {
+    assert dock_offset(1000, 300) == 390
+    assert dock_offset(1000, 680) == 0
+    assert dock_offset(200, 10) == 0
+    assert dock_offset(500, 100) == 230
+}

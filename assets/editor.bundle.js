@@ -12723,6 +12723,37 @@
   }
   var selectTextblockStart = selectTextblockSide(-1);
   var selectTextblockEnd = selectTextblockSide(1);
+  function setBlockType2(nodeType, attrs2 = null) {
+    return function(state, dispatch) {
+      let applicable = false;
+      for (let i2 = 0; i2 < state.selection.ranges.length && !applicable; i2++) {
+        let { $from: { pos: from2 }, $to: { pos: to } } = state.selection.ranges[i2];
+        state.doc.nodesBetween(from2, to, (node, pos) => {
+          if (applicable)
+            return false;
+          if (!node.isTextblock || node.hasMarkup(nodeType, attrs2))
+            return;
+          if (node.type == nodeType) {
+            applicable = true;
+          } else {
+            let $pos = state.doc.resolve(pos), index = $pos.index();
+            applicable = $pos.parent.canReplaceWith(index, index + 1, nodeType);
+          }
+        });
+      }
+      if (!applicable)
+        return false;
+      if (dispatch) {
+        let tr = state.tr;
+        for (let i2 = 0; i2 < state.selection.ranges.length; i2++) {
+          let { $from: { pos: from2 }, $to: { pos: to } } = state.selection.ranges[i2];
+          tr.setBlockType(from2, to, nodeType, attrs2);
+        }
+        dispatch(tr.scrollIntoView());
+      }
+      return true;
+    };
+  }
   function markApplies(doc3, ranges, type, enterAtoms) {
     for (let i2 = 0; i2 < ranges.length; i2++) {
       let { $from, $to } = ranges[i2];
@@ -13580,10 +13611,170 @@
   var redoNoScroll = buildCommand(true, false);
 
   // editor-src/editor.js
-  var groups = { "Base": [["frac", "\\frac{#?}{#?}", "Frazione"], ["\u221A", "\\sqrt{#?}", "Radice quadrata"], ["\u207F\u221A", "\\sqrt[#?]{#?}", "Radice n-esima"], ["x\u207F", "#?^{#?}", "Potenza"], ["x\u2099", "#?_{#?}", "Pedice"], ["\xB1", "\\pm", "Pi\xF9 o meno"], ["\xD7", "\\times", "Moltiplicazione"], ["\xF7", "\\div", "Divisione"], ["\xB7", "\\cdot", "Prodotto"], ["( )", "\\left(#?\\right)", "Parentesi"], ["[ ]", "\\left[#?\\right]", "Quadre"], ["|x|", "\\left|#?\\right|", "Valore assoluto"], ["\u221E", "\\infty", "Infinito"], ["\u03C0", "\\pi", "Pi greco"], ["\u2264", "\\le", "Minore uguale"], ["\u2265", "\\ge", "Maggiore uguale"], ["\u2260", "\\ne", "Diverso"], ["\u2248", "\\approx", "Approssimativamente"], ["\u2026", "\\ldots", "Puntini"]], "Analisi": [["lim", "\\lim_{#?\\to #?}#?", "Limite"], ["lim\u207A", "\\lim_{#?\\to #?^+}#?", "Limite destro"], ["lim\u207B", "\\lim_{#?\\to #?^-}#?", "Limite sinistro"], ["x\u2192\u221E", "\\lim_{x\\to\\infty}#?", "Limite infinito"], ["f\u2032", "f'\\left(#?\\right)", "Derivata prima"], ["f\u2033", "f''\\left(#?\\right)", "Derivata seconda"], ["d/dx", "\\frac{d}{dx}#?", "Derivata"], ["dy/dx", "\\frac{dy}{dx}", "Derivata di y"], ["\u2202", "\\frac{\\partial #?}{\\partial #?}", "Derivata parziale"], ["\u222B", "\\int #?\\,dx", "Integrale"], ["\u222B\u1D47\u2090", "\\int_{#?}^{#?}#?\\,dx", "Integrale definito"], ["\u222C", "\\iint #?\\,dA", "Integrale doppio"], ["[F]", "\\left[#?\\right]_{#?}^{#?}", "Estremi primitiva"], ["\u03A3", "\\sum_{#?}^{#?}#?", "Sommatoria"], ["\u03A0", "\\prod_{#?}^{#?}#?", "Prodotto"], ["a\u2099", "a_{#?}", "Successione"], ["\u0394", "\\Delta", "Delta"], ["\u2192", "\\to", "Tende a"], ["\u03B5", "\\varepsilon", "Epsilon"]], "Funzioni": [["sin", "\\sin\\left(#?\\right)", "Seno"], ["cos", "\\cos\\left(#?\\right)", "Coseno"], ["tan", "\\tan\\left(#?\\right)", "Tangente"], ["arcsin", "\\arcsin\\left(#?\\right)", "Arcoseno"], ["arccos", "\\arccos\\left(#?\\right)", "Arcocoseno"], ["arctan", "\\arctan\\left(#?\\right)", "Arcotangente"], ["ln", "\\ln\\left(#?\\right)", "Logaritmo naturale"], ["log", "\\log_{#?}\\left(#?\\right)", "Logaritmo"], ["e\u02E3", "e^{#?}", "Esponenziale"], ["f(x)", "f\\left(#?\\right)", "Funzione"], ["f\u2218g", "f\\circ g", "Composizione"], ["max", "\\max\\left(#?\\right)", "Massimo"], ["min", "\\min\\left(#?\\right)", "Minimo"], ["sup", "\\sup #?", "Estremo superiore"], ["inf", "\\inf #?", "Estremo inferiore"], ["\u230Ax\u230B", "\\lfloor#?\\rfloor", "Parte intera"], ["\u2308x\u2309", "\\lceil#?\\rceil", "Arrotondamento superiore"]], "Insiemi e logica": [["\u2115", "\\mathbb{N}", "Naturali"], ["\u2124", "\\mathbb{Z}", "Interi"], ["\u211A", "\\mathbb{Q}", "Razionali"], ["\u211D", "\\mathbb{R}", "Reali"], ["\u2102", "\\mathbb{C}", "Complessi"], ["\u2208", "\\in", "Appartiene"], ["\u2209", "\\notin", "Non appartiene"], ["\u2282", "\\subset", "Sottoinsieme"], ["\u2286", "\\subseteq", "Sottoinsieme uguale"], ["\u222A", "\\cup", "Unione"], ["\u2229", "\\cap", "Intersezione"], ["\u2205", "\\varnothing", "Insieme vuoto"], ["\\", "\\setminus", "Differenza"], ["\u2200", "\\forall", "Per ogni"], ["\u2203", "\\exists", "Esiste"], ["\xAC", "\\neg", "Negazione"], ["\u2227", "\\land", "AND"], ["\u2228", "\\lor", "OR"], ["\u21D2", "\\Rightarrow", "Implica"], ["\u21D4", "\\Leftrightarrow", "Se e solo se"], ["\u2194", "\\leftrightarrow", "Doppia freccia"], ["\u2295", "\\oplus", "XOR"], ["{ }", "\\left\\{#?\\right\\}", "Insieme"]], "Matrici e sistemi": [["2\xD72", "\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}", "Matrice 2 \xD7 2"], ["3\xD73", "\\begin{pmatrix}#?&#?&#?\\\\#?&#?&#?\\\\#?&#?&#?\\end{pmatrix}", "Matrice 3 \xD7 3"], ["det", "\\begin{vmatrix}#?&#?\\\\#?&#?\\end{vmatrix}", "Determinante"], ["casi", "\\begin{cases}#?&#?\\\\#?&#?\\end{cases}", "Funzione a tratti / sistema"], ["v\u20D7", "\\vec{#?}", "Vettore"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma"], ["A\u1D40", "#?^{T}", "Trasposta"], ["A\u207B\xB9", "#?^{-1}", "Inversa"], ["n!", "#?!", "Fattoriale"], ["n k", "\\binom{#?}{#?}", "Coefficiente binomiale"], ["mod", "\\bmod", "Modulo"], ["O(n)", "O\\left(#?\\right)", "Complessit\xE0"]], "Greco": [["\u03B1", "\\alpha", "Alfa"], ["\u03B2", "\\beta", "Beta"], ["\u03B3", "\\gamma", "Gamma"], ["\u03B4", "\\delta", "Delta"], ["\u03B5", "\\epsilon", "Epsilon"], ["\u03B6", "\\zeta", "Zeta"], ["\u03B7", "\\eta", "Eta"], ["\u03B8", "\\theta", "Theta"], ["\u03B9", "\\iota", "Iota"], ["\u03BA", "\\kappa", "Kappa"], ["\u03BB", "\\lambda", "Lambda"], ["\u03BC", "\\mu", "Mu"], ["\u03BD", "\\nu", "Nu"], ["\u03BE", "\\xi", "Xi"], ["\u03C0", "\\pi", "Pi"], ["\u03C1", "\\rho", "Rho"], ["\u03C3", "\\sigma", "Sigma"], ["\u03C4", "\\tau", "Tau"], ["\u03C6", "\\phi", "Phi"], ["\u03C7", "\\chi", "Chi"], ["\u03C8", "\\psi", "Psi"], ["\u03C9", "\\omega", "Omega"], ["\u0393", "\\Gamma", "Gamma maiuscola"], ["\u0394", "\\Delta", "Delta maiuscola"], ["\u0398", "\\Theta", "Theta maiuscola"], ["\u039B", "\\Lambda", "Lambda maiuscola"], ["\u03A3", "\\Sigma", "Sigma maiuscola"], ["\u03A6", "\\Phi", "Phi maiuscola"], ["\u03A9", "\\Omega", "Omega maiuscola"]], "Probabilit\xE0": [["P(A)", "P\\left(#?\\right)", "Probabilit\xE0"], ["P(A|B)", "P\\left(#?\\mid#?\\right)", "Probabilit\xE0 condizionata"], ["E[X]", "\\mathbb{E}\\left[#?\\right]", "Valore atteso"], ["Var", "\\operatorname{Var}\\left(#?\\right)", "Varianza"], ["Cov", "\\operatorname{Cov}\\left(#?,#?\\right)", "Covarianza"], ["x\u0304", "\\bar{x}", "Media campionaria"], ["\u03C3\xB2", "\\sigma^2", "Varianza"], ["n k", "\\binom{#?}{#?}", "Combinazioni"], ["n!", "#?!", "Fattoriale"], ["\u223C", "\\sim", "Distribuito come"], ["N", "\\mathcal{N}\\left(#?,#?\\right)", "Distribuzione normale"], ["P", "\\operatorname{Poisson}\\left(#?\\right)", "Distribuzione di Poisson"]], "Geometria e vettori": [["\u2220", "\\angle", "Angolo"], ["\u22A5", "\\perp", "Perpendicolare"], ["\u2225", "\\parallel", "Parallelo"], ["\xB0", "^{\\circ}", "Gradi"], ["\u2206", "\\triangle", "Triangolo"], ["v\u20D7", "\\vec{#?}", "Vettore"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma"], ["\xB7", "\\cdot", "Prodotto scalare"], ["\xD7", "\\times", "Prodotto vettoriale"], ["\u2207", "\\nabla", "Gradiente"], ["\u2207\xB2", "\\nabla^2", "Laplaciano"], ["\u2202", "\\partial", "Derivata parziale"], ["[a,b]", "\\left[#?,#?\\right]", "Intervallo chiuso"], ["(a,b)", "\\left(#?,#?\\right)", "Intervallo aperto"]] };
+  var groups = {
+    "Base": [["frac", "\\frac{#?}{#?}", "Frazione", "Fraction"], ["\u221A", "\\sqrt{#?}", "Radice quadrata", "Square root"], ["\u207F\u221A", "\\sqrt[#?]{#?}", "Radice n-esima", "n-th root"], ["x\u207F", "#?^{#?}", "Potenza", "Power"], ["x\u2099", "#?_{#?}", "Pedice", "Subscript"], ["\xB1", "\\pm", "Pi\xF9 o meno", "Plus-minus"], ["\xD7", "\\times", "Moltiplicazione", "Multiply"], ["\xF7", "\\div", "Divisione", "Divide"], ["\xB7", "\\cdot", "Prodotto", "Dot product"], ["( )", "\\left(#?\\right)", "Parentesi", "Parentheses"], ["[ ]", "\\left[#?\\right]", "Quadre", "Brackets"], ["|x|", "\\left|#?\\right|", "Valore assoluto", "Absolute value"], ["\u221E", "\\infty", "Infinito", "Infinity"], ["\u03C0", "\\pi", "Pi greco", "Pi"], ["\u2264", "\\le", "Minore uguale", "Less or equal"], ["\u2265", "\\ge", "Maggiore uguale", "Greater or equal"], ["\u2260", "\\ne", "Diverso", "Not equal"], ["\u2248", "\\approx", "Approssimativamente", "Approximately"], ["\u2026", "\\ldots", "Puntini", "Ellipsis"]],
+    "Analisi": [["lim", "\\lim_{#?\\to #?}#?", "Limite", "Limit"], ["lim\u207A", "\\lim_{#?\\to #?^+}#?", "Limite destro", "Right limit"], ["lim\u207B", "\\lim_{#?\\to #?^-}#?", "Limite sinistro", "Left limit"], ["x\u2192\u221E", "\\lim_{x\\to\\infty}#?", "Limite infinito", "Limit to infinity"], ["f\u2032", "f'\\left(#?\\right)", "Derivata prima", "First derivative"], ["f\u2033", "f''\\left(#?\\right)", "Derivata seconda", "Second derivative"], ["d/dx", "\\frac{d}{dx}#?", "Derivata", "Derivative"], ["dy/dx", "\\frac{dy}{dx}", "Derivata di y", "Derivative of y"], ["\u2202", "\\frac{\\partial #?}{\\partial #?}", "Derivata parziale", "Partial derivative"], ["\u222B", "\\int #?\\,dx", "Integrale", "Integral"], ["\u222B\u1D47\u2090", "\\int_{#?}^{#?}#?\\,dx", "Integrale definito", "Definite integral"], ["\u222C", "\\iint #?\\,dA", "Integrale doppio", "Double integral"], ["[F]", "\\left[#?\\right]_{#?}^{#?}", "Estremi primitiva", "Evaluation bar"], ["\u03A3", "\\sum_{#?}^{#?}#?", "Sommatoria", "Summation"], ["\u03A0", "\\prod_{#?}^{#?}#?", "Prodotto", "Product"], ["a\u2099", "a_{#?}", "Successione", "Sequence"], ["\u0394", "\\Delta", "Delta", "Delta"], ["\u2192", "\\to", "Tende a", "Approaches"], ["\u03B5", "\\varepsilon", "Epsilon", "Epsilon"]],
+    "Funzioni": [["sin", "\\sin\\left(#?\\right)", "Seno", "Sine"], ["cos", "\\cos\\left(#?\\right)", "Coseno", "Cosine"], ["tan", "\\tan\\left(#?\\right)", "Tangente", "Tangent"], ["arcsin", "\\arcsin\\left(#?\\right)", "Arcoseno", "Arcsine"], ["arccos", "\\arccos\\left(#?\\right)", "Arcocoseno", "Arccosine"], ["arctan", "\\arctan\\left(#?\\right)", "Arcotangente", "Arctangent"], ["ln", "\\ln\\left(#?\\right)", "Logaritmo naturale", "Natural log"], ["log", "\\log_{#?}\\left(#?\\right)", "Logaritmo", "Logarithm"], ["e\u02E3", "e^{#?}", "Esponenziale", "Exponential"], ["f(x)", "f\\left(#?\\right)", "Funzione", "Function"], ["f\u2218g", "f\\circ g", "Composizione", "Composition"], ["max", "\\max\\left(#?\\right)", "Massimo", "Maximum"], ["min", "\\min\\left(#?\\right)", "Minimo", "Minimum"], ["sup", "\\sup #?", "Estremo superiore", "Supremum"], ["inf", "\\inf #?", "Estremo inferiore", "Infimum"], ["\u230Ax\u230B", "\\lfloor#?\\rfloor", "Parte intera", "Floor"], ["\u2308x\u2309", "\\lceil#?\\rceil", "Arrotondamento superiore", "Ceiling"]],
+    "Insiemi e logica": [["\u2115", "\\mathbb{N}", "Naturali", "Naturals"], ["\u2124", "\\mathbb{Z}", "Interi", "Integers"], ["\u211A", "\\mathbb{Q}", "Razionali", "Rationals"], ["\u211D", "\\mathbb{R}", "Reali", "Reals"], ["\u2102", "\\mathbb{C}", "Complessi", "Complex"], ["\u2208", "\\in", "Appartiene", "Element of"], ["\u2209", "\\notin", "Non appartiene", "Not element of"], ["\u2282", "\\subset", "Sottoinsieme", "Subset"], ["\u2286", "\\subseteq", "Sottoinsieme uguale", "Subset or equal"], ["\u222A", "\\cup", "Unione", "Union"], ["\u2229", "\\cap", "Intersezione", "Intersection"], ["\u2205", "\\varnothing", "Insieme vuoto", "Empty set"], ["\\", "\\setminus", "Differenza", "Set difference"], ["\u2200", "\\forall", "Per ogni", "For all"], ["\u2203", "\\exists", "Esiste", "Exists"], ["\xAC", "\\neg", "Negazione", "Not"], ["\u2227", "\\land", "AND", "AND"], ["\u2228", "\\lor", "OR", "OR"], ["\u21D2", "\\Rightarrow", "Implica", "Implies"], ["\u21D4", "\\Leftrightarrow", "Se e solo se", "If and only if"], ["\u2194", "\\leftrightarrow", "Doppia freccia", "Double arrow"], ["\u2295", "\\oplus", "XOR", "XOR"], ["{ }", "\\left\\{#?\\right\\}", "Insieme", "Set braces"]],
+    "Matrici e sistemi": [["2\xD72", "\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}", "Matrice 2 \xD7 2", "2 \xD7 2 Matrix"], ["3\xD73", "\\begin{pmatrix}#?&#?&#?\\\\#?&#?&#?\\\\#?&#?&#?\\end{pmatrix}", "Matrice 3 \xD7 3", "3 \xD7 3 Matrix"], ["det", "\\begin{vmatrix}#?&#?\\\\#?&#?\\end{vmatrix}", "Determinante", "Determinant"], ["casi", "\\begin{cases}#?&#?\\\\#?&#?\\end{cases}", "Funzione a tratti / sistema", "Piecewise / system"], ["v\u20D7", "\\vec{#?}", "Vettore", "Vector"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma", "Norm"], ["A\u1D40", "#?^{T}", "Trasposta", "Transpose"], ["A\u207B\xB9", "#?^{-1}", "Inversa", "Inverse"], ["n!", "#?!", "Fattoriale", "Factorial"], ["n k", "\\binom{#?}{#?}", "Coefficiente binomiale", "Binomial"], ["mod", "\\bmod", "Modulo", "Modulo"], ["O(n)", "O\\left(#?\\right)", "Complessit\xE0", "Big-O"]],
+    "Greco": [["\u03B1", "\\alpha", "Alfa", "Alpha"], ["\u03B2", "\\beta", "Beta", "Beta"], ["\u03B3", "\\gamma", "Gamma", "Gamma"], ["\u03B4", "\\delta", "Delta", "Delta"], ["\u03B5", "\\epsilon", "Epsilon", "Epsilon"], ["\u03B6", "\\zeta", "Zeta", "Zeta"], ["\u03B7", "\\eta", "Eta", "Eta"], ["\u03B8", "\\theta", "Theta", "Theta"], ["\u03B9", "\\iota", "Iota", "Iota"], ["\u03BA", "\\kappa", "Kappa", "Kappa"], ["\u03BB", "\\lambda", "Lambda", "Lambda"], ["\u03BC", "\\mu", "Mu", "Mu"], ["\u03BD", "\\nu", "Nu", "Nu"], ["\u03BE", "\\xi", "Xi", "Xi"], ["\u03C0", "\\pi", "Pi", "Pi"], ["\u03C1", "\\rho", "Rho", "Rho"], ["\u03C3", "\\sigma", "Sigma", "Sigma"], ["\u03C4", "\\tau", "Tau", "Tau"], ["\u03C6", "\\phi", "Phi", "Phi"], ["\u03C7", "\\chi", "Chi", "Chi"], ["\u03C8", "\\psi", "Psi", "Psi"], ["\u03C9", "\\omega", "Omega", "Omega"], ["\u0393", "\\Gamma", "Gamma maiuscola", "Capital Gamma"], ["\u0394", "\\Delta", "Delta maiuscola", "Capital Delta"], ["\u0398", "\\Theta", "Theta maiuscola", "Capital Theta"], ["\u039B", "\\Lambda", "Lambda maiuscola", "Capital Lambda"], ["\u03A3", "\\Sigma", "Sigma maiuscola", "Capital Sigma"], ["\u03A6", "\\Phi", "Phi maiuscola", "Capital Phi"], ["\u03A9", "\\Omega", "Omega maiuscola", "Capital Omega"]],
+    "Probabilit\xE0": [["P(A)", "P\\left(#?\\right)", "Probabilit\xE0", "Probability"], ["P(A|B)", "P\\left(#?\\mid#?\\right)", "Probabilit\xE0 condizionata", "Conditional probability"], ["E[X]", "\\mathbb{E}\\left[#?\\right]", "Valore atteso", "Expected value"], ["Var", "\\operatorname{Var}\\left(#?\\right)", "Varianza", "Variance"], ["Cov", "\\operatorname{Cov}\\left(#?,#?\\right)", "Covarianza", "Covariance"], ["x\u0304", "\\bar{x}", "Media campionaria", "Sample mean"], ["\u03C3\xB2", "\\sigma^2", "Varianza", "Variance"], ["n k", "\\binom{#?}{#?}", "Combinazioni", "Combinations"], ["n!", "#?!", "Fattoriale", "Factorial"], ["\u223C", "\\sim", "Distribuito come", "Distributed as"], ["N", "\\mathcal{N}\\left(#?,#?\\right)", "Distribuzione normale", "Normal distribution"], ["P", "\\operatorname{Poisson}\\left(#?\\right)", "Distribuzione di Poisson", "Poisson distribution"]],
+    "Geometria e vettori": [["\u2220", "\\angle", "Angolo", "Angle"], ["\u22A5", "\\perp", "Perpendicolare", "Perpendicular"], ["\u2225", "\\parallel", "Parallelo", "Parallel"], ["\xB0", "^{\\circ}", "Gradi", "Degrees"], ["\u2206", "\\triangle", "Triangolo", "Triangle"], ["v\u20D7", "\\vec{#?}", "Vettore", "Vector"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma", "Norm"], ["\xB7", "\\cdot", "Prodotto scalare", "Dot product"], ["\xD7", "\\times", "Prodotto vettoriale", "Cross product"], ["\u2207", "\\nabla", "Gradiente", "Gradient"], ["\u2207\xB2", "\\nabla^2", "Laplaciano", "Laplacian"], ["\u2202", "\\partial", "Derivata parziale", "Partial derivative"], ["[a,b]", "\\left[#?,#?\\right]", "Intervallo chiuso", "Closed interval"], ["(a,b)", "\\left(#?,#?\\right)", "Intervallo aperto", "Open interval"]]
+  };
+  var i18n = {
+    it: {
+      loadproject: "Apri",
+      saveproject: "Salva",
+      save: "Markdown",
+      pdf: "Esporta PDF",
+      sheet: "Inserisci nel file",
+      undo: "Annulla",
+      redo: "Ripristina",
+      expand: "Espandi",
+      lblTheme: "Carta",
+      lblZoom: "Zoom",
+      lblLang: "Lingua",
+      themeWhite: "Bianca",
+      themeDark: "Scura",
+      themeNpp: "Notepad++",
+      bold: "Grassetto",
+      italic: "Corsivo",
+      underline: "Sottolineato",
+      bullets: "\u2022 Elenco",
+      numbers: "1. Elenco",
+      bulletsTitle: "Elenco puntato",
+      numbersTitle: "Elenco numerato",
+      title: "Titolo",
+      exercise: "Esercizio",
+      line: "Linea",
+      paragraph: "Paragrafo",
+      mathinline: "Formula in linea",
+      mathblock: "Formula centrata",
+      keyboard: "Tastiera",
+      keyheadTitle: "Tastiera matematica",
+      closekeys: "Chiudi tastiera",
+      keyhintParts: ["Seleziona una formula o inserisci un simbolo. ", ["Ctrl+M"], " formula \xB7 ", ["Ctrl+Shift+M"], " centrata \xB7 ", ["Esc"], " esci."],
+      ready: "Scrivi nel foglio o trascina un elemento nel punto desiderato.",
+      recoveryText: "Trovata una bozza salvata automaticamente.",
+      recoveryRestore: "Ripristina",
+      recoveryDiscard: "Scarta",
+      draftSaved: "Bozza salvata",
+      draftRestored: "Bozza ripristinata.",
+      draftDiscarded: "Bozza eliminata.",
+      formulas: (n) => n + " formule",
+      pages: (n) => n + " pag.",
+      pageBreak: (n) => "Pagina " + n,
+      headingDefault: "Titolo",
+      exercisePrefix: "Esercizio ",
+      mathAria: "Formula matematica",
+      dragGrip: "Trascina formula",
+      dropFileErr: "Trascina un elemento della barra, non un file.",
+      moved: "Formula spostata.",
+      incompleteErr: "Completa la formula prima di esportare.",
+      invalidFmt: "Formato progetto non valido.",
+      invalidFormula: "Formula non valida.",
+      tooLarge: "Foglio troppo grande.",
+      opened: "Foglio aperto.",
+      needNpp: "Apri l'editor dentro Notepad++.",
+      confirmOpen: "Aprire un altro foglio? Salva prima le modifiche.",
+      emptySheet: "Il foglio \xE8 vuoto.",
+      startErr: "Errore di avvio: ",
+      keyLeft: "Sposta a sinistra",
+      keyRight: "Sposta a destra",
+      keyBack: "Cancella",
+      keyEnter: "Torna al testo",
+      tabs: { "Base": "Base", "Analisi": "Analisi", "Funzioni": "Funzioni", "Insiemi e logica": "Insiemi e logica", "Matrici e sistemi": "Matrici e sistemi", "Greco": "Greco", "Probabilit\xE0": "Probabilit\xE0", "Geometria e vettori": "Geometria e vettori" },
+      keyGroups: { "123": "123", "Analisi": "Analisi", "Funzioni": "Funzioni", "Simboli": "Simboli", "Greco": "Greco", "Matrici": "Matrici" },
+      hostMap: {}
+    },
+    en: {
+      loadproject: "Open",
+      saveproject: "Save",
+      save: "Markdown",
+      pdf: "Export PDF",
+      sheet: "Insert in file",
+      undo: "Undo",
+      redo: "Redo",
+      expand: "Expand",
+      lblTheme: "Paper",
+      lblZoom: "Zoom",
+      lblLang: "Lang",
+      themeWhite: "White",
+      themeDark: "Dark",
+      themeNpp: "Notepad++",
+      bold: "Bold",
+      italic: "Italic",
+      underline: "Underline",
+      bullets: "\u2022 List",
+      numbers: "1. List",
+      bulletsTitle: "Bulleted list",
+      numbersTitle: "Numbered list",
+      title: "Heading",
+      exercise: "Exercise",
+      line: "Rule",
+      paragraph: "Paragraph",
+      mathinline: "Inline formula",
+      mathblock: "Centered formula",
+      keyboard: "Keypad",
+      keyheadTitle: "Math keypad",
+      closekeys: "Close keypad",
+      keyhintParts: ["Select a formula or insert a symbol. ", ["Ctrl+M"], " inline \xB7 ", ["Ctrl+Shift+M"], " block \xB7 ", ["Esc"], " exit."],
+      ready: "Type on the sheet or drag an element into position.",
+      recoveryText: "An autosaved draft was found.",
+      recoveryRestore: "Restore",
+      recoveryDiscard: "Discard",
+      draftSaved: "Draft saved",
+      draftRestored: "Draft restored.",
+      draftDiscarded: "Draft discarded.",
+      formulas: (n) => n + (n === 1 ? " formula" : " formulas"),
+      pages: (n) => n + (n === 1 ? " pg." : " pgs."),
+      pageBreak: (n) => "Page " + n,
+      headingDefault: "Heading",
+      exercisePrefix: "Exercise ",
+      mathAria: "Math formula",
+      dragGrip: "Drag formula",
+      dropFileErr: "Drag an element from the toolbar, not a file.",
+      moved: "Formula moved.",
+      incompleteErr: "Complete the formula before exporting.",
+      invalidFmt: "Invalid project format.",
+      invalidFormula: "Invalid formula.",
+      tooLarge: "Worksheet too large.",
+      opened: "Worksheet opened.",
+      needNpp: "Open the editor inside Notepad++.",
+      confirmOpen: "Open another worksheet? Save your changes first.",
+      emptySheet: "The worksheet is empty.",
+      startErr: "Startup error: ",
+      keyLeft: "Move left",
+      keyRight: "Move right",
+      keyBack: "Delete",
+      keyEnter: "Return to text",
+      tabs: { "Base": "Basic", "Analisi": "Calculus", "Funzioni": "Functions", "Insiemi e logica": "Sets & Logic", "Matrici e sistemi": "Matrices", "Greco": "Greek", "Probabilit\xE0": "Probability", "Geometria e vettori": "Geometry & Vectors" },
+      keyGroups: { "123": "123", "Analisi": "Calculus", "Funzioni": "Functions", "Simboli": "Symbols", "Greco": "Greek", "Matrici": "Matrices" },
+      hostMap: {
+        "Foglio modificabile salvato.": "Editable worksheet saved.",
+        "Salvataggio annullato.": "Save cancelled.",
+        "Salvataggio non riuscito.": "Save failed.",
+        "Apertura annullata.": "Open cancelled.",
+        "File non valido, non UTF-8 o troppo grande.": "Invalid, non-UTF-8 or oversized file.",
+        "Foglio Markdown salvato.": "Markdown file saved.",
+        "PDF esportato.": "PDF exported.",
+        "Esportazione annullata.": "Export cancelled.",
+        "Esportazione PDF non riuscita.": "PDF export failed.",
+        "Foglio espanso.": "Panel expanded.",
+        "Trascina verso l'alto il divisore del pannello.": "Drag the panel splitter upward.",
+        "Inserito nel documento. Ctrl+Z per annullare.": "Inserted into document. Press Ctrl+Z to undo.",
+        "Documento non modificabile.": "Document is read-only."
+      }
+    }
+  };
   var ns = "http://www.w3.org/1998/Math/MathML";
   var mime = "application/x-neromath-tool";
   var moveMime = "application/x-neromath-move";
+  var STORAGE_DRAFT = "neromath.autosave.v2";
+  var STORAGE_LANG = "neromath.lang";
+  var STORAGE_THEME = "neromath.theme";
+  var STORAGE_ZOOM = "neromath.zoom";
+  var A4_HEIGHT_PX = 297 * 96 / 25.4;
   var mathSpec = (inline) => ({
     inline,
     group: inline ? "inline" : "block",
@@ -13606,8 +13797,18 @@
   var dirty = false;
   var seq = 0;
   var category = "Base";
+  var activeKeyGroup = "123";
+  var lang = "it";
+  var autosaveTimer = null;
+  var pendingDraft = null;
   var feedback = document.getElementById("feedback");
   var counter = document.getElementById("count");
+  var pagesEl = document.getElementById("pages");
+  var autosaveEl = document.getElementById("autosave-state");
+  var pageGuides = document.getElementById("page-guides");
+  var recoveryBanner = document.getElementById("recovery-banner");
+  var recoveryText = document.getElementById("recovery-text");
+  var T = () => i18n[lang] || i18n.it;
   var report = (message, type = "") => {
     feedback.textContent = message;
     feedback.className = type;
@@ -13618,14 +13819,127 @@
   function safeLatex(s) {
     return typeof s === "string" && s.length <= 16e3 ? s : "";
   }
+  function storageGet(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  }
+  function storageSet(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+    }
+  }
+  function storageDel(k) {
+    try {
+      localStorage.removeItem(k);
+    } catch {
+    }
+  }
+  function hasContent(doc3) {
+    if (!doc3) return false;
+    let found2 = false;
+    doc3.descendants((n) => {
+      if (found2) return false;
+      if (n.isText && n.text.trim()) found2 = true;
+      else if (n.type.name.startsWith("math_") && n.attrs.latex.trim()) found2 = true;
+      else if (n.type.name === "horizontal_rule") found2 = true;
+    });
+    return found2;
+  }
+  function refreshPagination() {
+    if (!view || !pageGuides || !pagesEl) return;
+    const paper = document.querySelector(".paper");
+    const ed = view.dom;
+    if (!paper || !ed) return;
+    const paddingPx = 36 * 96 / 25.4;
+    const contentHeight = ed.scrollHeight + paddingPx;
+    const pages = Math.max(1, Math.ceil((contentHeight - 2) / A4_HEIGHT_PX));
+    paper.style.minHeight = pages * 297 + "mm";
+    pagesEl.textContent = T().pages(pages);
+    const guides = [];
+    for (let p = 2; p <= pages; p++) {
+      const g = document.createElement("div");
+      g.className = "a4-page-break";
+      g.style.top = (p - 1) * 297 + "mm";
+      const lbl = document.createElement("span");
+      lbl.textContent = T().pageBreak(p);
+      g.append(lbl);
+      guides.push(g);
+    }
+    pageGuides.replaceChildren(...guides);
+  }
   function refreshCount() {
     if (!view) return;
     let formulas = 0;
     view.state.doc.descendants((n) => {
       if (n.type.name.startsWith("math_")) formulas++;
     });
-    counter.textContent = formulas + " formule";
+    counter.textContent = T().formulas(formulas);
+    refreshPagination();
   }
+  function scheduleAutosave() {
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(runAutosave, 1200);
+  }
+  function runAutosave() {
+    autosaveTimer = null;
+    if (!view || !dirty) return;
+    if (!hasContent(view.state.doc)) {
+      clearDraft();
+      return;
+    }
+    const payload = JSON.stringify(project());
+    if (payload.length > 1e6) return;
+    storageSet(STORAGE_DRAFT, payload);
+    if (window.chrome?.webview) {
+      window.chrome.webview.postMessage("autosave|" + payload);
+    } else if (autosaveEl) {
+      autosaveEl.textContent = T().draftSaved;
+    }
+  }
+  function clearDraft() {
+    pendingDraft = null;
+    storageDel(STORAGE_DRAFT);
+    if (recoveryBanner) recoveryBanner.hidden = true;
+    if (autosaveEl) autosaveEl.textContent = "";
+    if (window.chrome?.webview) window.chrome.webview.postMessage("clearautosave|1");
+  }
+  function offerRecovery(raw) {
+    if (!raw || typeof raw !== "string") return;
+    try {
+      const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
+      if (parsed.version !== 2 || !parsed.doc) return;
+      const doc3 = schema2.nodeFromJSON(parsed.doc);
+      doc3.check();
+      if (!hasContent(doc3)) return;
+      pendingDraft = raw;
+      if (recoveryText) recoveryText.textContent = T().recoveryText;
+      if (recoveryBanner) recoveryBanner.hidden = false;
+    } catch {
+    }
+  }
+  var uniqueMathIdPlugin = new Plugin({
+    appendTransaction(trs, _oldState, newState) {
+      if (!trs.some((t) => t.docChanged)) return null;
+      const seen = /* @__PURE__ */ new Set();
+      let tr = null;
+      newState.doc.descendants((node, pos) => {
+        if (!node.type.name.startsWith("math_")) return;
+        if (!node.attrs.id || seen.has(node.attrs.id)) {
+          const fresh = uid();
+          seen.add(fresh);
+          if (!tr) tr = newState.tr;
+          tr.setNodeMarkup(pos, null, { ...node.attrs, id: fresh });
+        } else {
+          seen.add(node.attrs.id);
+        }
+      });
+      return tr;
+    }
+  });
   var MathView = class {
     constructor(node, v, getPos) {
       this.node = node;
@@ -13637,12 +13951,12 @@
       this.dom.dataset.mathid = node.attrs.id;
       this.field = document.createElement("math-field");
       this.field.mathVirtualKeyboardPolicy = "manual";
-      this.field.setAttribute("aria-label", "Formula matematica");
+      this.field.setAttribute("aria-label", T().mathAria);
       this.field.value = node.attrs.latex || "";
       this.grip = document.createElement("span");
       this.grip.className = "math-grip";
       this.grip.textContent = "\u283F";
-      this.grip.title = "Trascina formula";
+      this.grip.title = T().dragGrip;
       this.grip.draggable = true;
       this.dom.append(this.grip, this.field);
       this.field.addEventListener("focusin", () => {
@@ -13774,17 +14088,20 @@
       id = uid();
       node = schema2.nodes[spec.kind === "symbol" ? "math_inline" : "math_block"].create({ id, latex: spec.kind === "symbol" ? safeLatex(spec.latex) : "" });
     } else if (spec.kind === "heading" || spec.kind === "exercise") {
-      let text = "Titolo";
+      let text = T().headingDefault;
       if (spec.kind === "exercise") {
         let n = 0;
         s.doc.descendants((x) => {
-          if (x.type.name === "heading" && x.textContent.startsWith("Esercizio ")) n++;
+          if (x.type.name === "heading" && (x.textContent.startsWith("Esercizio ") || x.textContent.startsWith("Exercise "))) n++;
         });
-        text = "Esercizio " + (n + 1);
+        text = T().exercisePrefix + (n + 1);
       }
       node = schema2.nodes.heading.create({ level: spec.kind === "heading" ? 1 : 2 }, schema2.text(text));
-    } else if (spec.kind === "rule") node = schema2.nodes.horizontal_rule.create();
-    else node = schema2.nodes.paragraph.create();
+    } else if (spec.kind === "rule") {
+      node = schema2.nodes.horizontal_rule.create();
+    } else {
+      node = schema2.nodes.paragraph.create();
+    }
     tr.replaceSelectionWith(node, false);
     if (tr.doc.lastChild && !tr.doc.lastChild.isTextblock) tr.insert(tr.doc.content.size, schema2.nodes.paragraph.create());
     view.dispatch(tr.scrollIntoView());
@@ -13802,12 +14119,12 @@
     activeMath = null;
     view.focus();
   }
-  function handleDrop2(v, e, slice2, moved) {
+  function handleDrop2(v, e) {
     const obj = parseTool(e.dataTransfer), moving = e.dataTransfer.getData(moveMime);
     if (!obj && !moving) {
       if (e.dataTransfer.files.length) {
         e.preventDefault();
-        report("Trascina un elemento della barra, non un file.", "error");
+        report(T().dropFileErr, "error");
         return true;
       }
       return false;
@@ -13829,11 +14146,35 @@
       tr.replaceSelectionWith(n, false);
       if (tr.doc.lastChild && !tr.doc.lastChild.isTextblock) tr.insert(tr.doc.content.size, schema2.nodes.paragraph.create());
       v.dispatch(tr.scrollIntoView());
-      report("Formula spostata.");
+      report(T().moved);
       return true;
     } catch {
       return true;
     }
+  }
+  function makeState(doc3) {
+    return EditorState.create({
+      schema: schema2,
+      doc: doc3 || schema2.nodes.doc.create(null, [schema2.nodes.paragraph.create()]),
+      plugins: [
+        uniqueMathIdPlugin,
+        history(),
+        keymap({
+          "Mod-z": undo,
+          "Mod-y": redo,
+          "Mod-Shift-z": redo,
+          "Mod-b": toggleMark(schema2.marks.strong),
+          "Mod-i": toggleMark(schema2.marks.em),
+          "Mod-u": toggleMark(schema2.marks.underline),
+          "Mod-Alt-1": setBlockType2(schema2.nodes.heading, { level: 1 }),
+          "Mod-Alt-2": setBlockType2(schema2.nodes.heading, { level: 2 }),
+          "Enter": chainCommands(splitListItem(schema2.nodes.list_item), baseKeymap.Enter),
+          "Tab": sinkListItem(schema2.nodes.list_item),
+          "Shift-Tab": liftListItem(schema2.nodes.list_item)
+        }),
+        keymap(baseKeymap)
+      ]
+    });
   }
   function createView(doc3) {
     if (view) {
@@ -13847,26 +14188,30 @@
       nodeViews: { math_inline: (n, v, p) => new MathView(n, v, p), math_block: (n, v, p) => new MathView(n, v, p) },
       dispatchTransaction(tr) {
         view.updateState(view.state.apply(tr));
-        if (tr.docChanged) dirty = true;
+        if (tr.docChanged) {
+          dirty = true;
+          if (autosaveEl) autosaveEl.textContent = "";
+          scheduleAutosave();
+        }
         refreshCount();
       },
       handleDrop: handleDrop2,
-      handleDOMEvents: { pointerdown: (v, e) => {
-        if (!e.target.closest?.(".math-node")) activeMath = null;
-        return false;
-      }, dragover: (v, e) => {
-        if ([...e.dataTransfer.types].includes(mime) || [...e.dataTransfer.types].includes(moveMime)) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = [...e.dataTransfer.types].includes(moveMime) ? "move" : "copy";
-          return true;
+      handleDOMEvents: {
+        pointerdown: (v, e) => {
+          if (!e.target.closest?.(".math-node")) activeMath = null;
+          return false;
+        },
+        dragover: (v, e) => {
+          if ([...e.dataTransfer.types].includes(mime) || [...e.dataTransfer.types].includes(moveMime)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = [...e.dataTransfer.types].includes(moveMime) ? "move" : "copy";
+            return true;
+          }
+          return false;
         }
-        return false;
-      } }
+      }
     });
     refreshCount();
-  }
-  function makeState(doc3) {
-    return EditorState.create({ schema: schema2, doc: doc3 || schema2.nodes.doc.create(null, [schema2.nodes.paragraph.create()]), plugins: [history(), keymap({ "Mod-z": undo, "Mod-y": redo, "Mod-Shift-z": redo, "Mod-b": toggleMark(schema2.marks.strong), "Mod-i": toggleMark(schema2.marks.em), "Mod-u": toggleMark(schema2.marks.underline), "Enter": chainCommands(splitListItem(schema2.nodes.list_item), baseKeymap.Enter), "Tab": sinkListItem(schema2.nodes.list_item), "Shift-Tab": liftListItem(schema2.nodes.list_item) }), keymap(baseKeymap)] });
   }
   function button(caption, title, fn, spec = null) {
     const b = document.createElement("button");
@@ -13887,17 +14232,39 @@
     }
     return b;
   }
+  function tipOf(item) {
+    return lang === "en" && item[3] ? item[3] : item[2];
+  }
   function renderPalette() {
-    document.getElementById("tabs").replaceChildren(...Object.keys(groups).map((k) => {
-      const b = button(k, k, () => {
+    const keys2 = Object.keys(groups);
+    const tabsEl = document.getElementById("tabs");
+    tabsEl.replaceChildren(...keys2.map((k, idx) => {
+      const label = T().tabs[k] || k;
+      const b = button(label, label, () => {
         category = k;
         renderPalette();
       });
-      b.setAttribute("aria-selected", String(k === category));
+      b.setAttribute("role", "tab");
+      const selected = k === category;
+      b.setAttribute("aria-selected", String(selected));
+      b.tabIndex = selected ? 0 : -1;
+      b.addEventListener("keydown", (e) => {
+        let next = -1;
+        if (e.key === "ArrowRight") next = (idx + 1) % keys2.length;
+        else if (e.key === "ArrowLeft") next = (idx - 1 + keys2.length) % keys2.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = keys2.length - 1;
+        if (next >= 0) {
+          e.preventDefault();
+          category = keys2[next];
+          renderPalette();
+          tabsEl.children[next]?.focus();
+        }
+      });
       return b;
     }));
-    document.getElementById("palette").replaceChildren(...groups[category].map(([label, latex, tip]) => {
-      const spec = { kind: "symbol", latex };
+    document.getElementById("palette").replaceChildren(...groups[category].map((item) => {
+      const [label, latex] = item, tip = tipOf(item), spec = { kind: "symbol", latex };
       const b = button(label, tip, () => insertTool(spec), spec);
       if (label === "frac") {
         const f = document.createElement("span");
@@ -13931,8 +14298,9 @@
     n.forEach((x) => {
       if (x.isText) text += withMarks(x);
       else if (x.type.name === "math_inline") {
-        if (x.attrs.latex.includes("\\placeholder") || x.attrs.latex.includes("#?")) throw new Error("Completa la formula prima di esportare.");
-        text += "$" + x.attrs.latex + "$";
+        const l = x.attrs.latex;
+        if (l.includes("\\placeholder") || l.includes("#?")) throw new Error(T().incompleteErr);
+        if (l.trim()) text += "$" + l + "$";
       } else if (x.type.name === "hard_break") text += "  \n";
     });
     return text;
@@ -13942,22 +14310,26 @@
     if (name === "heading") return "#".repeat(n.attrs.level) + " " + inlineText(n);
     if (name === "paragraph") return inlineText(n);
     if (name === "math_block") {
-      if (n.attrs.latex.includes("\\placeholder") || n.attrs.latex.includes("#?")) throw new Error("Completa la formula prima di esportare.");
-      return "$$\n" + n.attrs.latex + "\n$$";
+      const l = n.attrs.latex;
+      if (l.includes("\\placeholder") || l.includes("#?")) throw new Error(T().incompleteErr);
+      return l.trim() ? "$$\n" + l + "\n$$" : "";
     }
     if (name === "horizontal_rule") return "---";
     if (name === "code_block") return "~~~\n" + n.textContent + "\n~~~";
     if (name === "blockquote") return [...Array(n.childCount)].map((_, i2) => markdownNode(n.child(i2))).join("\n").split("\n").map((l) => "> " + l).join("\n");
     if (name === "bullet_list" || name === "ordered_list") {
       let lines = [];
-      n.forEach((li, off, i2) => lines.push((name === "ordered_list" ? n.attrs.order + i2 + ". " : "- ") + [...Array(li.childCount)].map((_, j) => markdownNode(li.child(j))).join("\n").replace(/\n/g, "\n  ")));
+      n.forEach((li, _off, i2) => lines.push((name === "ordered_list" ? n.attrs.order + i2 + ". " : "- ") + [...Array(li.childCount)].map((_, j) => markdownNode(li.child(j))).join("\n").replace(/\n/g, "\n  ")));
       return lines.join("\n");
     }
     return n.textContent;
   }
   function markdown() {
     let blocks = [];
-    view.state.doc.forEach((n) => blocks.push(markdownNode(n)));
+    view.state.doc.forEach((n) => {
+      const m = markdownNode(n);
+      if (m !== "" || n.type.name === "paragraph") blocks.push(m);
+    });
     return blocks.join("\n\n") + "\n";
   }
   function project() {
@@ -13966,7 +14338,7 @@
   function oldInline(pieces) {
     return pieces.map((p) => p.kind === "math" ? schema2.nodes.math_inline.create({ id: uid(), latex: safeLatex(p.value) }) : p.value ? schema2.text(String(p.value)) : null).filter(Boolean);
   }
-  function importProject(raw) {
+  function importProject(raw, silent = false) {
     try {
       const data = JSON.parse(raw.replace(/^\uFEFF/, ""));
       let doc3;
@@ -13983,16 +14355,28 @@
           else blocks.push(schema2.nodes.paragraph.create(null, r.value ? schema2.text(String(r.value)) : null));
         }
         doc3 = schema2.nodes.doc.create(null, blocks.length ? blocks : [schema2.nodes.paragraph.create()]);
-      } else throw new Error("Formato progetto non valido.");
+      } else throw new Error(T().invalidFmt);
       let count = 0;
       doc3.descendants((n) => {
         count++;
-        if (n.type.name.startsWith("math_") && (!n.attrs.id || n.attrs.latex.length > 16e3)) throw new Error("Formula non valida.");
+        if (n.type.name.startsWith("math_") && (!n.attrs.id || n.attrs.latex.length > 16e3)) throw new Error(T().invalidFormula);
       });
-      if (count > 1e4) throw new Error("Foglio troppo grande.");
+      if (count > 1e4) throw new Error(T().tooLarge);
       createView(doc3);
+      const seen = /* @__PURE__ */ new Set();
+      let fixTr = null;
+      view.state.doc.descendants((n, pos) => {
+        if (!n.type.name.startsWith("math_")) return;
+        if (seen.has(n.attrs.id)) {
+          if (!fixTr) fixTr = view.state.tr;
+          const f = uid();
+          seen.add(f);
+          fixTr.setNodeMarkup(pos, null, { ...n.attrs, id: f });
+        } else seen.add(n.attrs.id);
+      });
+      if (fixTr) view.updateState(view.state.apply(fixTr));
       dirty = false;
-      report("Foglio aperto.", "success");
+      if (!silent) report(T().opened, "success");
       preparePrint();
     } catch (e) {
       report(e.message, "error");
@@ -14016,7 +14400,7 @@
     out.className = "static-math " + (n.type.name === "math_inline" ? "static-inline" : "static-block");
     try {
       const f = view.dom.querySelector('[data-mathid="' + CSS.escape(n.attrs.id) + '"] math-field');
-      if (!f) throw new Error("Formula assente");
+      if (!f) throw new Error("missing");
       let m = f.getValue("math-ml");
       if (!m.trim().startsWith("<math")) m = '<math xmlns="' + ns + '">' + m + "</math>";
       const p = new DOMParser().parseFromString(m, "application/xml"), math = cleanMath(p.documentElement);
@@ -14064,7 +14448,7 @@
   function native(kind) {
     try {
       if (!window.chrome?.webview) {
-        report("Apri l'editor dentro Notepad++.", "error");
+        report(T().needNpp, "error");
         return;
       }
       if (kind === "expand") {
@@ -14072,7 +14456,7 @@
         return;
       }
       if (kind === "loadproject") {
-        if (dirty && !confirm("Aprire un altro foglio? Salva prima le modifiche.")) return;
+        if (dirty && !confirm(T().confirmOpen)) return;
         window.chrome.webview.postMessage("loadproject|1");
         return;
       }
@@ -14082,7 +14466,7 @@
       }
       const text = markdown();
       if (!text.trim()) {
-        report("Il foglio \xE8 vuoto.", "error");
+        report(T().emptySheet, "error");
         return;
       }
       if (kind === "pdf") preparePrint();
@@ -14095,8 +14479,155 @@
   window.loadProject = importProject;
   window.addEventListener("beforeprint", preparePrint);
   customElements.whenDefined("math-field").then(() => {
+    const keyPanel = document.getElementById("keypanel"), workarea = document.getElementById("workarea"), keyToggle = document.getElementById("keyboard"), keyGrid = document.getElementById("keygrid"), keyGroups = document.getElementById("keygroups");
+    const numbers = [["7", "7", "Sette", "Seven"], ["8", "8", "Otto", "Eight"], ["9", "9", "Nove", "Nine"], ["\xF7", "\\div", "Divisione", "Divide"], ["4", "4", "Quattro", "Four"], ["5", "5", "Cinque", "Five"], ["6", "6", "Sei", "Six"], ["\xD7", "\\times", "Moltiplicazione", "Multiply"], ["1", "1", "Uno", "One"], ["2", "2", "Due", "Two"], ["3", "3", "Tre", "Three"], ["\u2212", "-", "Meno", "Minus"], ["0", "0", "Zero", "Zero"], [".", ".", "Punto", "Decimal point"], ["=", "=", "Uguale", "Equals"], ["+", "+", "Pi\xF9", "Plus"], ["frac", "\\frac{#?}{#?}", "Frazione", "Fraction"], ["\u221A", "\\sqrt{#?}", "Radice", "Square root"], ["x\xB2", "#?^{2}", "Quadrato", "Square"], ["x\u207F", "#?^{#?}", "Potenza", "Power"], ["(", "(", "Parentesi aperta", "Left parenthesis"], [")", ")", "Parentesi chiusa", "Right parenthesis"], ["\u03C0", "\\pi", "Pi greco", "Pi"], ["\u221E", "\\infty", "Infinito", "Infinity"]];
+    const keyboardGroups = { "123": numbers, "Analisi": groups.Analisi, "Funzioni": groups.Funzioni, "Simboli": groups["Insiemi e logica"], "Greco": groups.Greco, "Matrici": groups["Matrici e sistemi"] };
+    function keyCommand(command) {
+      if (activeMath?.dom.isConnected) {
+        activeMath.field.focus();
+        activeMath.field.executeCommand(command);
+      }
+    }
+    function renderKeys(name) {
+      activeKeyGroup = name;
+      keyGroups.replaceChildren(...Object.keys(keyboardGroups).map((k) => {
+        const label = T().keyGroups[k] || k;
+        const b = button(label, label, () => renderKeys(k));
+        b.setAttribute("aria-pressed", String(k === name));
+        return b;
+      }));
+      const opLabels = /* @__PURE__ */ new Set(["\xF7", "\xD7", "\u2212", "+", "="]);
+      keyGrid.replaceChildren(
+        ...keyboardGroups[name].map((item) => {
+          const [label, latex] = item, tip = tipOf(item), spec = { kind: "symbol", latex };
+          const b = button(label === "frac" ? "a/b" : label, tip, () => insertTool(spec), spec);
+          if (name === "123" && opLabels.has(label)) b.classList.add("key-op");
+          return b;
+        }),
+        ...[
+          button("\u2190", T().keyLeft, () => keyCommand("moveToPreviousChar")),
+          button("\u2192", T().keyRight, () => keyCommand("moveToNextChar")),
+          button("\u232B", T().keyBack, () => keyCommand("deleteBackward")),
+          button("\u21B5", T().keyEnter, () => activeMath?.leave())
+        ].map((b) => {
+          b.classList.add("key-action");
+          return b;
+        })
+      );
+    }
+    function showKeys(on) {
+      keyPanel.hidden = !on;
+      workarea.classList.toggle("keys-open", on);
+      keyToggle.setAttribute("aria-pressed", String(on));
+      keyToggle.setAttribute("aria-expanded", String(on));
+      if (on) renderKeys(activeKeyGroup);
+      else if (activeMath?.dom.isConnected) activeMath.field.focus();
+      else view?.focus();
+      window.mathVirtualKeyboard?.hide();
+    }
+    function applyLang(next) {
+      lang = next === "en" ? "en" : "it";
+      storageSet(STORAGE_LANG, lang);
+      document.documentElement.lang = lang;
+      const t = T();
+      const textMap = {
+        loadproject: t.loadproject,
+        saveproject: t.saveproject,
+        save: t.save,
+        pdf: t.pdf,
+        sheet: t.sheet,
+        expand: t.expand,
+        "lbl-theme": t.lblTheme,
+        "lbl-zoom": t.lblZoom,
+        "lbl-lang": t.lblLang,
+        bullets: t.bullets,
+        numbers: t.numbers,
+        title: t.title,
+        exercise: t.exercise,
+        line: t.line,
+        paragraph: t.paragraph,
+        mathinline: t.mathinline,
+        mathblock: t.mathblock,
+        keyboard: t.keyboard,
+        "keyhead-title": t.keyheadTitle,
+        "recovery-text": t.recoveryText,
+        "recovery-restore": t.recoveryRestore,
+        "recovery-discard": t.recoveryDiscard
+      };
+      for (const [id, val] of Object.entries(textMap)) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const lbl = el.querySelector?.(".btn-label");
+        if (lbl) lbl.textContent = val;
+        else el.textContent = val;
+      }
+      const kh = document.getElementById("keyhint");
+      if (kh && t.keyhintParts) {
+        kh.replaceChildren(...t.keyhintParts.map((p) => {
+          if (Array.isArray(p)) {
+            const k = document.createElement("kbd");
+            k.textContent = p[0];
+            return k;
+          }
+          return document.createTextNode(p);
+        }));
+      }
+      const titleMap = {
+        loadproject: t.loadproject + " (Ctrl+O)",
+        saveproject: t.saveproject + " (Ctrl+S)",
+        pdf: t.pdf + " (Ctrl+P)",
+        undo: t.undo + " (Ctrl+Z)",
+        redo: t.redo + " (Ctrl+Y)",
+        bold: t.bold + " (Ctrl+B)",
+        italic: t.italic + " (Ctrl+I)",
+        underline: t.underline + " (Ctrl+U)",
+        bullets: t.bulletsTitle,
+        numbers: t.numbersTitle,
+        title: t.title + " (Ctrl+Alt+1)",
+        exercise: t.exercise + " (Ctrl+Shift+E)",
+        mathinline: t.mathinline + " (Ctrl+M)",
+        mathblock: t.mathblock + " (Ctrl+Shift+M)",
+        keyboard: t.keyboard + " (Ctrl+Shift+K)"
+      };
+      for (const [id, val] of Object.entries(titleMap)) {
+        const el = document.getElementById(id);
+        if (el) el.title = val;
+      }
+      document.getElementById("undo")?.setAttribute("aria-label", t.undo);
+      document.getElementById("redo")?.setAttribute("aria-label", t.redo);
+      document.getElementById("bold")?.setAttribute("aria-label", t.bold);
+      document.getElementById("italic")?.setAttribute("aria-label", t.italic);
+      document.getElementById("underline")?.setAttribute("aria-label", t.underline);
+      document.getElementById("closekeys")?.setAttribute("aria-label", t.closekeys);
+      const themeSel = document.getElementById("theme");
+      if (themeSel && themeSel.options.length >= 3) {
+        themeSel.options[0].textContent = t.themeWhite;
+        themeSel.options[1].textContent = t.themeDark;
+        themeSel.options[2].textContent = t.themeNpp;
+      }
+      const langSel = document.getElementById("lang");
+      if (langSel) langSel.value = lang;
+      renderPalette();
+      if (!keyPanel.hidden) renderKeys(activeKeyGroup);
+      refreshCount();
+      if (!dirty && !feedback.className) report(t.ready);
+    }
     createView();
-    renderPalette();
+    const savedLang = storageGet(STORAGE_LANG);
+    applyLang(savedLang === "en" ? "en" : "it");
+    const savedTheme = storageGet(STORAGE_THEME);
+    if (savedTheme && ["white", "dark", "notepad"].includes(savedTheme)) {
+      const ts = document.getElementById("theme");
+      if (ts) ts.value = savedTheme;
+      setTheme(savedTheme);
+      if (savedTheme === "notepad") window.chrome?.webview?.postMessage("theme|1");
+    }
+    const savedZoom = storageGet(STORAGE_ZOOM);
+    if (savedZoom && [".6", ".8", "1", "1.25"].includes(savedZoom)) {
+      const zs = document.getElementById("zoom");
+      if (zs) zs.value = savedZoom;
+      document.querySelector(".paper").style.zoom = savedZoom;
+    }
     for (const [id, kind] of [["title", "heading"], ["exercise", "exercise"], ["line", "rule"], ["paragraph", "paragraph"], ["mathblock", "math-block"], ["mathinline", "symbol"]]) {
       const el = document.getElementById(id);
       const spec = { kind, ...kind === "symbol" ? { latex: "" } : {} };
@@ -14112,56 +14643,117 @@
       el.addEventListener("pointerdown", (e) => e.preventDefault());
       el.addEventListener("click", () => run(cmd));
     }
-    const keyPanel = document.getElementById("keypanel"), workarea = document.getElementById("workarea"), keyToggle = document.getElementById("keyboard"), keyGrid = document.getElementById("keygrid"), keyGroups = document.getElementById("keygroups");
-    const numbers = [["7", "7", "Sette"], ["8", "8", "Otto"], ["9", "9", "Nove"], ["\xF7", "\\div", "Divisione"], ["4", "4", "Quattro"], ["5", "5", "Cinque"], ["6", "6", "Sei"], ["\xD7", "\\times", "Moltiplicazione"], ["1", "1", "Uno"], ["2", "2", "Due"], ["3", "3", "Tre"], ["\u2212", "-", "Meno"], ["0", "0", "Zero"], [".", " .".trim(), "Punto"], ["=", "=", "Uguale"], ["+", "+", "Pi\xF9"], ["frac", "\\frac{#?}{#?}", "Frazione"], ["\u221A", "\\sqrt{#?}", "Radice"], ["x\xB2", "#?^{2}", "Quadrato"], ["x\u207F", "#?^{#?}", "Potenza"], ["(", "(", "Parentesi aperta"], [")", ")", "Parentesi chiusa"], ["\u03C0", "\\pi", "Pi greco"], ["\u221E", "\\infty", "Infinito"]];
-    const keyboardGroups = { "123": numbers, "Analisi": groups.Analisi, "Funzioni": groups.Funzioni, "Simboli": groups["Insiemi e logica"], "Greco": groups.Greco, "Matrici": groups["Matrici e sistemi"] };
-    function keyCommand(command) {
-      if (activeMath?.dom.isConnected) {
-        activeMath.field.focus();
-        activeMath.field.executeCommand(command);
-      }
-    }
-    function renderKeys(name) {
-      keyGroups.replaceChildren(...Object.keys(keyboardGroups).map((k) => {
-        const b = button(k, k, () => renderKeys(k));
-        b.setAttribute("aria-pressed", String(k === name));
-        return b;
-      }));
-      keyGrid.replaceChildren(...keyboardGroups[name].map(([label, latex, tip]) => {
-        const spec = { kind: "symbol", latex };
-        return button(label === "frac" ? "a/b" : label, tip, () => insertTool(spec), spec);
-      }), button("\u2190", "Sposta a sinistra", () => keyCommand("moveToPreviousChar")), button("\u2192", "Sposta a destra", () => keyCommand("moveToNextChar")), button("\u232B", "Cancella", () => keyCommand("deleteBackward")), button("\u21B5", "Torna al testo", () => activeMath?.leave()));
-    }
-    function showKeys(on) {
-      keyPanel.hidden = !on;
-      workarea.classList.toggle("keys-open", on);
-      keyToggle.setAttribute("aria-pressed", String(on));
-      if (on) renderKeys("123");
-      window.mathVirtualKeyboard?.hide();
-    }
-    keyToggle.setAttribute("aria-pressed", "false");
     keyToggle.addEventListener("click", () => showKeys(keyPanel.hidden));
     document.getElementById("closekeys").addEventListener("click", () => showKeys(false));
     for (const id of ["saveproject", "loadproject", "save", "pdf", "sheet", "expand"]) document.getElementById(id).addEventListener("click", () => native(id));
     document.getElementById("theme").addEventListener("change", (e) => {
+      storageSet(STORAGE_THEME, e.target.value);
       setTheme(e.target.value);
       if (e.target.value === "notepad") window.chrome?.webview?.postMessage("theme|1");
     });
-    document.getElementById("zoom").addEventListener("change", (e) => document.querySelector(".paper").style.zoom = e.target.value);
-    if (window.chrome?.webview) window.chrome.webview.addEventListener("message", (e) => {
-      const text = String(e.data), i2 = text.indexOf("|"), state = text.slice(0, i2), msg = text.slice(i2 + 1);
-      if (state === "load") {
-        importProject(msg);
-        return;
-      }
-      if (state === "theme") {
-        const [bg, fg] = msg.split("|");
-        if (document.getElementById("theme").value === "notepad") setTheme("notepad", bg, fg);
-        return;
-      }
-      if (state === "ok" && msg === "Foglio modificabile salvato.") dirty = false;
-      report(msg, state === "ok" ? "success" : "error");
+    document.getElementById("zoom").addEventListener("change", (e) => {
+      storageSet(STORAGE_ZOOM, e.target.value);
+      document.querySelector(".paper").style.zoom = e.target.value;
+      refreshPagination();
     });
-    window.NeroMathQA = { project, markdown, preparePrint, importProject };
-  }).catch((e) => report("Errore di avvio: " + e.message, "error"));
+    document.getElementById("lang").addEventListener("change", (e) => applyLang(e.target.value));
+    document.getElementById("recovery-restore")?.addEventListener("click", () => {
+      if (!pendingDraft) return;
+      const raw = pendingDraft;
+      pendingDraft = null;
+      if (recoveryBanner) recoveryBanner.hidden = true;
+      importProject(raw, true);
+      dirty = true;
+      report(T().draftRestored, "success");
+    });
+    document.getElementById("recovery-discard")?.addEventListener("click", () => {
+      clearDraft();
+      report(T().draftDiscarded);
+    });
+    document.addEventListener("keydown", (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === "s" && !e.shiftKey) {
+          e.preventDefault();
+          native("saveproject");
+          return;
+        }
+        if (k === "o" && !e.shiftKey) {
+          e.preventDefault();
+          native("loadproject");
+          return;
+        }
+        if (k === "p" && !e.shiftKey) {
+          e.preventDefault();
+          native("pdf");
+          return;
+        }
+        if (k === "m" && !e.shiftKey) {
+          e.preventDefault();
+          insertTool({ kind: "symbol", latex: "" });
+          return;
+        }
+        if (k === "m" && e.shiftKey) {
+          e.preventDefault();
+          insertTool({ kind: "math-block" });
+          return;
+        }
+        if (k === "k" && e.shiftKey) {
+          e.preventDefault();
+          showKeys(keyPanel.hidden);
+          return;
+        }
+        if (k === "e" && e.shiftKey) {
+          e.preventDefault();
+          insertTool({ kind: "exercise" });
+          return;
+        }
+      }
+      if (e.key === "Escape" && !keyPanel.hidden && !activeMath) {
+        e.preventDefault();
+        showKeys(false);
+      }
+    });
+    if (window.chrome?.webview) {
+      window.chrome.webview.addEventListener("message", (e) => {
+        const text = String(e.data), i2 = text.indexOf("|"), state = text.slice(0, i2), msg = text.slice(i2 + 1);
+        if (state === "load") {
+          clearDraft();
+          importProject(msg);
+          return;
+        }
+        if (state === "restore") {
+          offerRecovery(msg);
+          return;
+        }
+        if (state === "norestore") {
+          const local = storageGet(STORAGE_DRAFT);
+          if (local) offerRecovery(local);
+          return;
+        }
+        if (state === "autosaved") {
+          if (autosaveEl) autosaveEl.textContent = T().draftSaved;
+          return;
+        }
+        if (state === "theme") {
+          const [bg, fg] = msg.split("|");
+          if (document.getElementById("theme").value === "notepad") setTheme("notepad", bg, fg);
+          return;
+        }
+        if (state === "ok" && msg === "Foglio modificabile salvato.") {
+          dirty = false;
+          clearDraft();
+        }
+        const localized = T().hostMap && T().hostMap[msg] || msg;
+        report(localized, state === "ok" ? "success" : "error");
+      });
+      window.chrome.webview.postMessage("restore|1");
+    } else {
+      const local = storageGet(STORAGE_DRAFT);
+      if (local) offerRecovery(local);
+    }
+    window.addEventListener("resize", refreshPagination);
+    window.NeroMathQA = { project, markdown, preparePrint, importProject, runAutosave, clearDraft, applyLang, refreshPagination };
+  }).catch((e) => report(T().startErr + e.message, "error"));
 })();

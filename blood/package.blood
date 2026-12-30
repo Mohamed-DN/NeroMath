@@ -1,0 +1,40 @@
+/// NeroMath native Notepad++ host written in Blood: plugin ABI exports, docking panel,
+/// WebView2 hosting, autosave and file dialogs through Win32/COM FFI with zero C shims.
+Package {
+    name: "neromath"
+    version: "0.6.0"
+    src: "src"
+    caps: [.Env, .Fs, .Stdio]
+    ffi: Ffi {
+        symbols: [
+            "setInfo", "getName", "getFuncsArray", "beNotified", "messageProc", "isUnicode",
+            "neromath_*",
+            "MessageBoxW", "SendMessageW", "PostMessageW", "CreateWindowExW", "DefWindowProcW",
+            "RegisterClassExW", "SetWindowLongPtrW", "GetWindowLongPtrW", "GetClientRect",
+            "MoveWindow", "ShowWindow", "SetWindowTextW", "DestroyWindow", "IsWindow",
+            "GetAncestor", "GetWindowRect", "EnumChildWindows", "GetClassNameW", "IsWindowVisible",
+            "LoadCursorW", "GetMessageW", "TranslateMessage", "DispatchMessageW",
+            "PostQuitMessage", "SetTimer", "KillTimer",
+            "GetProcessHeap", "HeapAlloc", "HeapFree", "GetCurrentProcessId",
+            "SetEnvironmentVariableW", "GetEnvironmentVariableW", "GetModuleHandleExW",
+            "GetModuleHandleW", "GetModuleFileNameW", "GetFullPathNameW",
+            "LoadLibraryW", "GetProcAddress", "FreeLibrary",
+            "GetFileAttributesW", "CreateDirectoryW", "CreateFileW",
+            "ReadFile", "WriteFile", "CloseHandle", "GetFileSizeEx", "MoveFileExW", "DeleteFileW",
+            "WideCharToMultiByte", "MultiByteToWideChar",
+            "GetSaveFileNameW", "GetOpenFileNameW",
+            "SHGetKnownFolderPath",
+            "CoInitializeEx", "CoUninitialize", "CoTaskMemFree",
+            "CreateCoreWebView2EnvironmentWithOptions",
+            "@indirect",
+        ]
+        windows: Link {
+            libs: [
+                "user32", "gdi32", "kernel32", "comdlg32", "shell32",
+                "ole32", "oleaut32", "shlwapi", "version", "advapi32", "uuid",
+                "WebView2LoaderStatic",
+            ]
+            lib_dirs: ["vendor/lib"]
+        }
+    }
+}

@@ -35,6 +35,7 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://127.0
  await page.locator("#line").dragTo(page.locator(".ProseMirror p").last(),{targetPosition:{x:3,y:3}});
  assert.ok(await page.locator(".ProseMirror hr").count());
  await page.locator("#theme").selectOption("dark");assert.equal(await page.locator("body").getAttribute("data-theme"),"dark");
+ await page.screenshot({path:path.join(__dirname,"dark-theme.png")});
  await page.locator("#theme").selectOption("white");await page.locator("#zoom").selectOption("1");const paper=await page.locator(".paper").boundingBox();assert.ok(paper.width>790&&paper.width<799&&paper.height>1115);
  await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"prima dopo"}]}]}})));
 await page.locator("#zoom").selectOption(".8");
@@ -53,6 +54,71 @@ console.log("DRAG FORMULA AT EXACT TEXT CARET: OK");
  await page.locator("#keyboard").click();const narrow=await page.locator("#keypanel").boundingBox(),narrowPaper=await page.locator("#canvas").boundingBox();assert.ok(narrow.y+narrow.height<=narrowPaper.y+1);
  await page.locator("#closekeys").click();await page.setViewportSize({width:1300,height:1000});
  console.log("DOCKED KEYBOARD: desktop and narrow, no overlay");
+
+ // 1. Autosave & recovery banner
+ await page.evaluate(()=>window.__messages.length=0);
+ await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Bozza da salvare"}]}]}})));
+ await page.locator(".ProseMirror").click();await page.keyboard.type("!");
+ await page.evaluate(()=>window.NeroMathQA.runAutosave());
+ assert.ok((await page.evaluate(()=>window.__messages.some(x=>x.startsWith("autosave|")))),"autosave message must be posted");
+ const savedDraft=await page.evaluate(()=>JSON.stringify(window.NeroMathQA.project()));
+ await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph"}]}})));
+ await page.evaluate(d=>window.__nativeReply("restore|"+d),savedDraft);
+ await page.locator("#recovery-banner").waitFor({state:"visible"});
+ await page.locator("#recovery-restore").click();
+ assert.ok(await page.locator("#recovery-banner").isHidden());
+ assert.ok((await page.locator(".ProseMirror").textContent()).includes("Bozza da salvare"));
+ await page.evaluate(d=>window.__nativeReply("restore|"+d),savedDraft);
+ await page.locator("#recovery-discard").click();
+ assert.ok((await page.evaluate(()=>window.__messages.includes("clearautosave|1"))),"discard must clear autosave");
+ console.log("AUTOSAVE & RECOVERY: OK");
+
+ // 2. Multipage A4 on-screen pagination
+ const manyParagraphs=Array.from({length:65},(_,i)=>({type:"paragraph",content:[{type:"text",text:"Riga "+(i+1)+" di verifica impaginazione A4 multipagina."}]}));
+ await page.evaluate(p=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:p}})),manyParagraphs);
+ await page.evaluate(()=>window.NeroMathQA.refreshPagination());
+ assert.ok((await page.locator(".a4-page-break").count())>=1,"multipage document must render A4 page break guides");
+ assert.match(await page.locator("#pages").textContent(),/[2-9]\s+pag\./);
+ console.log("MULTIPAGE A4 PAGINATION: OK");
+
+ // 3. Bilingual IT / EN UI
+ await page.locator("#lang").selectOption("en");
+ assert.equal(await page.locator("html").getAttribute("lang"),"en");
+ assert.equal(await page.locator("#saveproject").textContent(),"Save");
+ assert.equal(await page.locator("#pdf").textContent(),"Export PDF");
+ assert.equal(await page.locator("#tabs button").first().textContent(),"Basic");
+ await page.locator("#lang").selectOption("it");
+ assert.equal(await page.locator("html").getAttribute("lang"),"it");
+ assert.equal(await page.locator("#saveproject").textContent(),"Salva");
+ console.log("BILINGUAL IT/EN UI: OK");
+
+ // 4. Accessibility (tablist/tab arrow navigation) & keyboard shortcuts
+ assert.equal(await page.locator("#tabs").getAttribute("role"),"tablist");
+ assert.equal(await page.locator("#tabs button").first().getAttribute("role"),"tab");
+ await page.locator("#tabs button").first().focus();
+ await page.keyboard.press("ArrowRight");
+ assert.equal(await page.locator("#tabs button").nth(1).getAttribute("aria-selected"),"true");
+ await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Test"}]}]}})));
+ await page.locator(".ProseMirror").click();
+ await page.keyboard.press("Control+m");
+ assert.equal(await page.locator(".inline-math").count(),1);
+ await page.keyboard.press("Escape");
+ await page.keyboard.press("Control+Shift+M");
+ assert.equal(await page.locator(".block-math").count(),1);
+ await page.keyboard.press("Escape");
+ await page.keyboard.press("Control+Shift+K");
+ assert.ok(!(await page.locator("#keypanel").isHidden()));
+ await page.keyboard.press("Escape");
+ assert.ok(await page.locator("#keypanel").isHidden());
+ console.log("ACCESSIBILITY & SHORTCUTS: OK");
+
+ // 5. Duplicate math ID deduplication & empty formula Markdown hygiene
+ await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"math_inline",attrs:{id:"dup",latex:"x"}},{type:"math_inline",attrs:{id:"dup",latex:"y"}},{type:"math_inline",attrs:{id:"empty",latex:"   "}}]}]}})));
+ const dedupIds=await page.evaluate(()=>[...document.querySelectorAll(".math-node")].map(e=>e.dataset.mathid));
+ assert.equal(new Set(dedupIds).size,3,"math node IDs must be deduplicated");
+ const md=await page.evaluate(()=>window.NeroMathQA.markdown());
+ assert.equal(md.trim(),"$x$$y$","empty inline formula must not emit stray $$");
+ console.log("DEDUP & MARKDOWN HYGIENE: OK");
 
 assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);console.log("CONTINUOUS TYPING / INLINE MATH / DRAG HEADING & RULE / SAVE / LOAD / PDF / A4 / NO REMOTE REQUESTS: OK");
  await browser.close();server.close();

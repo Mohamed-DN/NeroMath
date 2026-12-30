@@ -3,7 +3,9 @@ dist*/
 node_modules/
 vendor/webview2/
 vendor/webview2.zip
+blood/vendor/lib/
 qa/native-cache/
+qa/native-cache-blood/
 qa/*.exe
 qa/*.pdf
 qa/*.png

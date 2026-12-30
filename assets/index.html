@@ -1,5 +1,100 @@
-<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';font-src 'self' data:;img-src 'self' data: blob:;media-src 'self';connect-src 'none';frame-src 'none';object-src 'none';base-uri 'none'"><title>NeroMath</title><link rel="stylesheet" href="style.css"><script defer src="mathlive/mathlive.min.js"></script><script defer src="editor.bundle.js"></script></head><body>
-<div class="workspace"><div class="mainbar"><span class="brand">NeroMath</span><button id="loadproject">Apri</button><button id="saveproject">Salva</button><button id="save">Markdown</button><button id="pdf" class="primary">Esporta PDF</button><button id="sheet">Inserisci nel file</button><span class="sep"></span><button id="undo" title="Annulla">↶</button><button id="redo" title="Ripristina">↷</button><button id="expand">Espandi</button><div class="view-options"><label>Carta <select id="theme" aria-label="Tema carta"><option value="white">Bianca</option><option value="dark">Scura</option><option value="notepad">Notepad++</option></select></label><label>Zoom <select id="zoom" aria-label="Zoom foglio"><option value=".6">60%</option><option value=".8" selected>80%</option><option value="1">100%</option><option value="1.25">125%</option></select></label></div></div>
-<div class="formatbar" role="toolbar" aria-label="Formattazione"><button id="bold" title="Grassetto"><b>B</b></button><button id="italic" title="Corsivo"><i>I</i></button><button id="underline" title="Sottolineato"><u>U</u></button><button id="bullets" title="Elenco puntato">• Elenco</button><button id="numbers" title="Elenco numerato">1. Elenco</button><span class="sep"></span><button id="title" draggable="true">Titolo</button><button id="exercise" draggable="true">Esercizio</button><button id="line" draggable="true">Linea</button><button id="paragraph" draggable="true">Paragrafo</button><button id="mathinline" draggable="true">Formula in linea</button><button id="mathblock" draggable="true">Formula centrata</button><button id="keyboard">Tastiera</button></div>
-<nav id="tabs" aria-label="Categorie"></nav><div id="palette" role="toolbar" aria-label="Simboli matematici"></div><div class="statusline"><span id="feedback" role="status">Scrivi nel foglio o trascina un elemento nel punto desiderato.</span><span>A4 · 210 × 297 mm <span id="count"></span></span></div></div>
-<div id="workarea"><main id="canvas"><article class="paper" aria-label="Foglio A4"><div id="editor"></div></article></main><aside id="keypanel" hidden aria-label="Tastiera matematica"><div class="keyhead"><strong>Tastiera matematica</strong><button id="closekeys" aria-label="Chiudi tastiera">×</button></div><div id="keygroups" role="toolbar" aria-label="Categorie tastiera"></div><div id="keygrid" role="toolbar" aria-label="Tasti matematici"></div><div class="keyhint">Seleziona una formula oppure inserisci un simbolo nel testo.</div></aside></div><article id="printDocument" aria-hidden="true"></article></body></html>
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';font-src 'self' data:;img-src 'self' data: blob:;media-src 'self';connect-src 'none';frame-src 'none';object-src 'none';base-uri 'none'">
+  <title>NeroMath</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="mathlive/mathlive.min.js"></script>
+  <script defer src="editor.bundle.js"></script>
+</head>
+<body>
+  <header class="workspace">
+    <div class="mainbar" role="toolbar" aria-label="Azioni documento">
+      <span class="brand" aria-label="NeroMath"><span class="brand-mark" aria-hidden="true">∑</span>NeroMath</span>
+      <div class="btn-group">
+        <button id="loadproject" type="button" class="tool-btn" title="Apri (Ctrl+O)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z"/></svg><span class="btn-label">Apri</span></button>
+        <button id="saveproject" type="button" class="tool-btn" title="Salva (Ctrl+S)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h8.5L13.5 4.5V13a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5z"/><path d="M5 2.5V6h5V2.5M5 13.5V9.5h6v4"/></svg><span class="btn-label">Salva</span></button>
+        <button id="save" type="button" class="tool-btn"><span class="btn-label">Markdown</span></button>
+      </div>
+      <button id="pdf" type="button" class="primary" title="Esporta PDF (Ctrl+P)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h5.5L12.5 5v9h-8.5z"/><path d="M9.5 2v3h3M6 9.5h4M6 11.5h2.5"/></svg><span class="btn-label">Esporta PDF</span></button>
+      <button id="sheet" type="button" class="tool-btn subtle-outline"><span class="btn-label">Inserisci nel file</span></button>
+      <span class="sep" aria-hidden="true"></span>
+      <div class="seg-group" aria-label="Cronologia">
+        <button id="undo" type="button" class="icon-btn" title="Annulla (Ctrl+Z)" aria-label="Annulla"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5H2.5V2.5"/><path d="M2.8 5.4A5.5 5.5 0 1 1 3.5 11.2"/></svg></button>
+        <button id="redo" type="button" class="icon-btn" title="Ripristina (Ctrl+Y)" aria-label="Ripristina"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 5.5h3V2.5"/><path d="M13.2 5.4A5.5 5.5 0 1 0 12.5 11.2"/></svg></button>
+      </div>
+      <button id="expand" type="button" class="tool-btn"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/></svg><span class="btn-label">Espandi</span></button>
+      <div class="view-options">
+        <label class="ctrl-field"><span id="lbl-theme">Carta</span><select id="theme" aria-label="Tema carta"><option value="white">Bianca</option><option value="dark">Scura</option><option value="notepad">Notepad++</option></select></label>
+        <label class="ctrl-field"><span id="lbl-zoom">Zoom</span><select id="zoom" aria-label="Zoom foglio"><option value=".6">60%</option><option value=".8" selected>80%</option><option value="1">100%</option><option value="1.25">125%</option></select></label>
+        <label class="ctrl-field"><span id="lbl-lang">Lingua</span><select id="lang" aria-label="Lingua interfaccia"><option value="it" selected>IT</option><option value="en">EN</option></select></label>
+      </div>
+    </div>
+
+    <div class="formatbar" role="toolbar" aria-label="Formattazione">
+      <div class="seg-group" aria-label="Stile testo">
+        <button id="bold" type="button" class="icon-btn fmt-btn" title="Grassetto (Ctrl+B)" aria-label="Grassetto"><b>B</b></button>
+        <button id="italic" type="button" class="icon-btn fmt-btn" title="Corsivo (Ctrl+I)" aria-label="Corsivo"><i>I</i></button>
+        <button id="underline" type="button" class="icon-btn fmt-btn" title="Sottolineato (Ctrl+U)" aria-label="Sottolineato"><u>U</u></button>
+      </div>
+      <div class="seg-group" aria-label="Elenchi">
+        <button id="bullets" type="button" class="tool-btn" title="Elenco puntato"><span class="btn-label">• Elenco</span></button>
+        <button id="numbers" type="button" class="tool-btn" title="Elenco numerato"><span class="btn-label">1. Elenco</span></button>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <div class="insert-group" aria-label="Blocchi trascinabili">
+        <button id="title" type="button" class="chip-btn" draggable="true" title="Titolo (Ctrl+Alt+1)"><span class="btn-label">Titolo</span></button>
+        <button id="exercise" type="button" class="chip-btn" draggable="true" title="Esercizio (Ctrl+Shift+E)"><span class="btn-label">Esercizio</span></button>
+        <button id="line" type="button" class="chip-btn" draggable="true"><span class="btn-label">Linea</span></button>
+        <button id="paragraph" type="button" class="chip-btn" draggable="true"><span class="btn-label">Paragrafo</span></button>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <div class="insert-group" aria-label="Formule">
+        <button id="mathinline" type="button" class="chip-btn math-chip" draggable="true" title="Formula in linea (Ctrl+M)"><span class="chip-sig" aria-hidden="true">x</span><span class="btn-label">Formula in linea</span></button>
+        <button id="mathblock" type="button" class="chip-btn math-chip" draggable="true" title="Formula centrata (Ctrl+Shift+M)"><span class="chip-sig" aria-hidden="true">∫</span><span class="btn-label">Formula centrata</span></button>
+      </div>
+      <button id="keyboard" type="button" class="tool-btn kb-toggle" aria-controls="keypanel" aria-expanded="false" aria-pressed="false" title="Tastiera (Ctrl+Shift+K)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4 9.5h8"/></svg><span class="btn-label">Tastiera</span></button>
+    </div>
+
+    <div class="symbol-strip">
+      <nav id="tabs" role="tablist" aria-label="Categorie"></nav>
+      <div id="palette" role="toolbar" aria-label="Simboli matematici"></div>
+    </div>
+
+    <div id="recovery-banner" class="recovery-banner" hidden role="region" aria-label="Ripristino bozza">
+      <span id="recovery-text">Trovata una bozza salvata automaticamente.</span>
+      <div class="recovery-actions">
+        <button id="recovery-restore" type="button" class="primary">Ripristina</button>
+        <button id="recovery-discard" type="button" class="tool-btn subtle-outline">Scarta</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="workarea">
+    <main id="canvas">
+      <article class="paper" aria-label="Foglio A4">
+        <div id="editor"></div>
+        <div id="page-guides" class="page-guides" aria-hidden="true"></div>
+      </article>
+    </main>
+    <aside id="keypanel" hidden aria-label="Tastiera matematica">
+      <div class="keyhead">
+        <strong id="keyhead-title">Tastiera matematica</strong>
+        <button id="closekeys" type="button" class="icon-btn" aria-label="Chiudi tastiera">×</button>
+      </div>
+      <div id="keygroups" role="toolbar" aria-label="Categorie tastiera"></div>
+      <div id="keygrid" role="toolbar" aria-label="Tasti matematici"></div>
+      <div id="keyhint" class="keyhint">Seleziona una formula o inserisci un simbolo. <kbd>Ctrl+M</kbd> formula · <kbd>Ctrl+Shift+M</kbd> centrata · <kbd>Esc</kbd> esci.</div>
+    </aside>
+  </div>
+
+  <footer class="statusline">
+    <span id="feedback" role="status" aria-live="polite">Scrivi nel foglio o trascina un elemento nel punto desiderato.</span>
+    <span class="status-meta"><span id="autosave-state"></span><span>A4 · 210 × 297 mm</span><span class="meta-dot" aria-hidden="true">·</span><span id="pages">1 pag.</span><span class="meta-dot" aria-hidden="true">·</span><span id="count">0 formule</span></span>
+  </footer>
+
+  <article id="printDocument" aria-hidden="true"></article>
+</body>
+</html>

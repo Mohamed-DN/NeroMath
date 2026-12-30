@@ -1,0 +1,1044 @@
+/// Native Notepad++ plugin host and WebView2 controller for NeroMath, written in pure Blood.
+/// Exports the 6 Notepad++ plugin C-ABI functions with zero C shims.
+namespace neromath.host
+
+priv const ANCHOR_ENV: str = "NEROMATH_BLOOD_HOST_ANCHOR"
+priv const PANEL_CLASS: str = "NeroMathBloodPanel"
+priv const VERSION_STR: str = "0.6.0 (Blood)"
+
+@repr(C)
+@derive(Copy)
+pub struct HostState {
+    pub npp: neromath.win32.NppData
+    pub module: u64
+    pub panel: u64
+    pub label: u64
+    pub controller: u64
+    pub web: u64
+    pub closing: u32
+    pub initializing: u32
+    pub co_init: u32
+    pub class_registered: u32
+    pub commands_ptr: u64
+    pub hotkey_ptr: u64
+    pub dock_ptr: u64
+    pub plugin_name_ptr: u64
+    pub dock_title_ptr: u64
+    pub dll_name_ptr: u64
+    pub assets_dir_ptr: u64
+    pub autosave_path_ptr: u64
+}
+
+pub extern service HostSyms {
+    @c_symbol("neromath_cmd_open_panel")
+    fn cmd_open_panel() -> std.ffi.CFn<fn()>;
+    @c_symbol("neromath_cmd_about")
+    fn cmd_about() -> std.ffi.CFn<fn()>;
+    @c_symbol("neromath_panel_wnd_proc")
+    fn panel_wnd_proc() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>;
+    @c_symbol("neromath_enum_dock_cb")
+    fn enum_dock_cb() -> std.ffi.CFn<fn(u64, i64) -> i32>;
+    @c_symbol("neromath_on_env_created")
+    fn on_env_created() -> std.ffi.CFn<fn(u64, i32, u64) -> i32>;
+    @c_symbol("neromath_on_ctrl_created")
+    fn on_ctrl_created() -> std.ffi.CFn<fn(u64, i32, u64) -> i32>;
+    @c_symbol("neromath_on_nav_starting")
+    fn on_nav_starting() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
+    @c_symbol("neromath_on_new_window")
+    fn on_new_window() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
+    @c_symbol("neromath_on_web_message")
+    fn on_web_message() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
+    @c_symbol("neromath_on_pdf_done")
+    fn on_pdf_done() -> std.ffi.CFn<fn(u64, i32, i32) -> i32>;
+}
+
+// ── State anchor & heap helpers ─────────────────────────────────────────────────────────────
+
+priv fn heap_alloc_wide(s: str) -> u64 needs { std.Unsafe, neromath.win32.Win32 } {
+    let w = neromath.win32.to_wide_nul(s)
+    let ptr = neromath.win32.heap_zalloc(w.len() * 2)
+    if ptr == 0 { return 0 }
+    let dst = std.ffi.MutPtr.from_raw<u16>(ptr)
+    for i in 0..w.len() {
+        dst.write_at(i, w[i])
+    }
+    ptr
+}
+
+priv fn read_state(st_ptr: u64) -> HostState needs { std.Unsafe } {
+    std.ffi.Ptr.from_raw<HostState>(st_ptr).read()
+}
+
+priv fn write_state(st_ptr: u64, move st: HostState) needs { std.Unsafe } {
+    std.ffi.MutPtr.from_raw<HostState>(st_ptr).write(move st)
+}
+
+/// Returns the per-process `HostState` pointer, allocating and anchoring it on first use.
+pub fn get_or_init_state() -> u64 needs { std.Unsafe, neromath.win32.Win32, HostSyms } {
+    let pid = neromath.win32.Win32.get_current_process_id().to_u64()
+    let env_name = neromath.win32.to_wide_nul(ANCHOR_ENV)
+    let buf: Vec<u16> = Vec.filled(64, 0u16)
+    let got = neromath.win32.Win32.get_environment_variable_w(env_name, mut buf, 64)
+    if got > 0 && got < 64 {
+        let raw = neromath.win32.wide_slice_to_str(buf)
+        if neromath.protocol.parse_anchor(raw) is .Some((stored_pid, addr)) {
+            if stored_pid == pid {
+                return addr
+            }
+        }
+    }
+
+    let st_ptr = neromath.win32.heap_zalloc(std.mem.size_of<HostState>())
+    if st_ptr == 0 { return 0 }
+
+    let hotkey_ptr = neromath.win32.heap_zalloc(std.mem.size_of<neromath.win32.ShortcutKey>())
+    if hotkey_ptr != 0 {
+        std.ffi.MutPtr.from_raw<neromath.win32.ShortcutKey>(hotkey_ptr).write(neromath.win32.ShortcutKey {
+            is_ctrl: 1,
+            is_alt: 1,
+            is_shift: 0,
+            key: 'M',
+        })
+    }
+
+    let cmd_size = std.mem.size_of<neromath.win32.FuncItem>()
+    let commands_ptr = neromath.win32.heap_zalloc(cmd_size * 2)
+    if commands_ptr != 0 {
+        let c0 = neromath.win32.FuncItem {
+            item_name: neromath.win32.fill_wide_64("Apri editor matematico"),
+            p_func: HostSyms.cmd_open_panel().raw(),
+            cmd_id: 0,
+            init_to_check: 0,
+            pad0: 0,
+            pad1: 0,
+            pad2: 0,
+            p_sh_key: hotkey_ptr,
+        }
+        let c1 = neromath.win32.FuncItem {
+            item_name: neromath.win32.fill_wide_64("Informazioni NeroMath"),
+            p_func: HostSyms.cmd_about().raw(),
+            cmd_id: 0,
+            init_to_check: 0,
+            pad0: 0,
+            pad1: 0,
+            pad2: 0,
+            p_sh_key: 0,
+        }
+        let p_cmds = std.ffi.MutPtr.from_raw<neromath.win32.FuncItem>(commands_ptr)
+        p_cmds.write_at(0, c0)
+        p_cmds.write_at(1, c1)
+    }
+
+    let dock_ptr = neromath.win32.heap_zalloc(std.mem.size_of<neromath.win32.TbData>())
+    let plugin_name_ptr = heap_alloc_wide("NeroMath")
+    let dock_title_ptr = heap_alloc_wide("NeroMath | Editor visuale")
+    let dll_name_ptr = heap_alloc_wide("NeroMath.dll")
+
+    let hmod: u64 = 0
+    // Pin the DLL until process exit so Blood FLS destructors and any in-flight WebView2 COM
+    // callbacks cannot jump into unmapped code if Notepad++ calls FreeLibrary during shutdown.
+    let flags = neromath.win32.GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+        | neromath.win32.GET_MODULE_HANDLE_EX_FLAG_PIN
+    let _ = neromath.win32.Win32.get_module_handle_ex_w(flags, HostSyms.cmd_open_panel().raw(), mut hmod)
+
+    let st = HostState {
+        npp: neromath.win32.NppData { npp_handle: 0, scintilla_main: 0, scintilla_second: 0 },
+        module: hmod,
+        panel: 0,
+        label: 0,
+        controller: 0,
+        web: 0,
+        closing: 0,
+        initializing: 0,
+        co_init: 0,
+        class_registered: 0,
+        commands_ptr,
+        hotkey_ptr,
+        dock_ptr,
+        plugin_name_ptr,
+        dock_title_ptr,
+        dll_name_ptr,
+        assets_dir_ptr: 0,
+        autosave_path_ptr: 0,
+    }
+    write_state(st_ptr, move st)
+
+    let anchor_val = neromath.win32.to_wide_nul(neromath.protocol.format_anchor(pid, st_ptr))
+    let _ = neromath.win32.Win32.set_environment_variable_w(env_name, .Some(anchor_val))
+    st_ptr
+}
+
+// ── UI & messaging helpers ──────────────────────────────────────────────────────────────────
+
+priv fn show_error(st_ptr: u64, msg: str) needs { std.Unsafe, neromath.win32.Win32 } {
+    let st = read_state(st_ptr)
+    if st.label != 0 {
+        let _ = neromath.win32.Win32.set_window_text_w(st.label, neromath.win32.to_wide_nul(msg))
+        let _ = neromath.win32.Win32.show_window(st.label, neromath.win32.SW_SHOW)
+    }
+}
+
+priv fn resize_panel(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    if st.panel == 0 { return }
+    let r = neromath.win32.Rect { left: 0, top: 0, right: 0, bottom: 0 }
+    let _ = neromath.win32.Win32.get_client_rect(st.panel, mut r)
+    if st.controller != 0 {
+        let _ = neromath.com.ComCall.hr_rect(neromath.com.vtbl_slot(st.controller, 6), st.controller, move r)
+    }
+    if st.label != 0 {
+        let w = if r.right > 24 { r.right - 24 } else { 100 }
+        let _ = neromath.win32.Win32.move_window(st.label, 12, 12, w, 100, 1)
+    }
+}
+
+priv fn reply_web(st_ptr: u64, msg: str) needs { std.Unsafe, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    if st.web == 0 { return }
+    let w = neromath.win32.to_wide_nul(msg)
+    let _ = neromath.com.ComCall.hr_wstr(neromath.com.vtbl_slot(st.web, 33), st.web, w)
+}
+
+priv fn current_scintilla(npp: neromath.win32.NppData) -> u64 needs { std.Unsafe, neromath.win32.Win32 } {
+    let view_slot = neromath.win32.heap_zalloc(4)
+    if view_slot == 0 { return npp.scintilla_main }
+    let _ = neromath.win32.Win32.send_message_w(npp.npp_handle, neromath.win32.NPPM_GETCURRENTSCINTILLA, 0, view_slot.to_i64())
+    let view_idx = std.ffi.Ptr.from_raw<i32>(view_slot).read()
+    neromath.win32.heap_dealloc(view_slot)
+    if view_idx == 1 { npp.scintilla_second } else { npp.scintilla_main }
+}
+
+priv fn report_theme(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    let sci = current_scintilla(st.npp)
+    if sci == 0 { return }
+    let bg = neromath.win32.Win32.send_message_w(sci, neromath.win32.SCI_STYLEGETBACK, neromath.win32.STYLE_DEFAULT, 0).to_u32()
+    let fg = neromath.win32.Win32.send_message_w(sci, neromath.win32.SCI_STYLEGETFORE, neromath.win32.STYLE_DEFAULT, 0).to_u32()
+    reply_web(st_ptr, neromath.protocol.theme_reply(bg, fg))
+}
+
+// ── File dialogs & file I/O ─────────────────────────────────────────────────────────────────
+
+priv fn choose_file(
+    owner: u64,
+    default_name: str,
+    filter: [(str, str)],
+    ext: str,
+    save_mode: bool,
+) -> Option<str> needs { std.Unsafe, neromath.win32.Win32 } {
+    let file_buf_ptr = neromath.win32.heap_zalloc(520 * 2)
+    if file_buf_ptr == 0 { return .None }
+    if !default_name.is_empty() {
+        let w_def = neromath.win32.to_wide_nul(default_name)
+        let limit = std.num.min(w_def.len(), 519)
+        let dst = std.ffi.MutPtr.from_raw<u16>(file_buf_ptr)
+        for i in 0..limit {
+            dst.write_at(i, w_def[i])
+        }
+    }
+    let filter_vec = neromath.win32.build_filter(filter)
+    let filter_ptr = neromath.win32.heap_zalloc(filter_vec.len() * 2)
+    if filter_ptr != 0 {
+        let fdst = std.ffi.MutPtr.from_raw<u16>(filter_ptr)
+        for i in 0..filter_vec.len() {
+            fdst.write_at(i, filter_vec[i])
+        }
+    }
+    let ext_ptr = if ext.is_empty() { 0 } else { heap_alloc_wide(ext) }
+
+    let flags = if save_mode {
+        neromath.win32.OFN_OVERWRITEPROMPT | neromath.win32.OFN_NOCHANGEDIR | neromath.win32.OFN_PATHMUSTEXIST
+    } else {
+        neromath.win32.OFN_FILEMUSTEXIST | neromath.win32.OFN_NOCHANGEDIR | neromath.win32.OFN_PATHMUSTEXIST
+    }
+    let ofn = neromath.win32.OpenFileNameW {
+        l_struct_size: std.mem.size_of<neromath.win32.OpenFileNameW>().to_u32(),
+        pad0: 0,
+        hwnd_owner: owner,
+        h_instance: 0,
+        lpstr_filter: filter_ptr,
+        lpstr_custom_filter: 0,
+        n_max_cust_filter: 0,
+        n_filter_index: 1,
+        lpstr_file: file_buf_ptr,
+        n_max_file: 520,
+        pad1: 0,
+        lpstr_file_title: 0,
+        n_max_file_title: 0,
+        pad2: 0,
+        lpstr_initial_dir: 0,
+        lpstr_title: 0,
+        flags,
+        n_file_offset: 0,
+        n_file_extension: 0,
+        lpstr_def_ext: ext_ptr,
+        l_cust_data: 0,
+        lpfn_hook: 0,
+        lp_template_name: 0,
+        pv_reserved: 0,
+        dw_reserved: 0,
+        flags_ex: 0,
+    }
+    let ok = if save_mode {
+        neromath.win32.Win32.get_save_file_name_w(mut ofn)
+    } else {
+        neromath.win32.Win32.get_open_file_name_w(mut ofn)
+    }
+    let chosen: Option<str> = if ok != 0 {
+        let p = neromath.win32.read_wide_ptr(file_buf_ptr, 520)
+        if p.is_empty() { .None } else { .Some(p) }
+    } else {
+        .None
+    }
+    neromath.win32.heap_dealloc(file_buf_ptr)
+    neromath.win32.heap_dealloc(filter_ptr)
+    neromath.win32.heap_dealloc(ext_ptr)
+    chosen
+}
+
+priv fn save_project(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    let .Some(path) = choose_file(st.npp.npp_handle, "compito.nmath", [("NeroMath (*.nmath)", "*.nmath")], "nmath", true) else {
+        reply_web(st_ptr, "error|Salvataggio annullato.")
+        return
+    }
+    if neromath.win32.write_utf8_atomic(path, text) {
+        clear_autosave_file(st_ptr)
+        reply_web(st_ptr, "ok|Foglio modificabile salvato.")
+    } else {
+        reply_web(st_ptr, "error|Salvataggio non riuscito.")
+    }
+}
+
+priv fn open_project(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    let .Some(path) = choose_file(st.npp.npp_handle, "", [("NeroMath (*.nmath)", "*.nmath")], "nmath", false) else {
+        reply_web(st_ptr, "error|Apertura annullata.")
+        return
+    }
+    let .Some(content) = neromath.win32.read_utf8_file(path, neromath.protocol.MAX_MESSAGE_BYTES) else {
+        reply_web(st_ptr, "error|File non valido, non UTF-8 o troppo grande.")
+        return
+    }
+    reply_web(st_ptr, "load|$content")
+}
+
+priv fn save_markdown(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    let .Some(path) = choose_file(
+        st.npp.npp_handle,
+        "compito.md",
+        [("Markdown (*.md)", "*.md"), ("Tutti i file", "*.*")],
+        "md",
+        true,
+    ) else {
+        reply_web(st_ptr, "error|Salvataggio annullato.")
+        return
+    }
+    if text.is_empty() {
+        reply_web(st_ptr, "error|Il foglio è vuoto o non valido.")
+        return
+    }
+    if neromath.win32.write_utf8_atomic(path, text) {
+        reply_web(st_ptr, "ok|Foglio Markdown salvato.")
+    } else {
+        reply_web(st_ptr, "error|Salvataggio non riuscito.")
+    }
+}
+
+priv fn autosave_path(st_ptr: u64) -> str needs { std.Unsafe } {
+    let st = read_state(st_ptr)
+    if st.autosave_path_ptr == 0 { return "" }
+    neromath.win32.read_wide_ptr(st.autosave_path_ptr, 520)
+}
+
+priv fn write_autosave(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let path = autosave_path(st_ptr)
+    if path.is_empty() { return }
+    neromath.win32.ensure_dir(neromath.win32.parent_dir(path))
+    if neromath.win32.write_utf8_atomic(path, text) {
+        reply_web(st_ptr, "autosaved|1")
+    }
+}
+
+priv fn restore_autosave(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let path = autosave_path(st_ptr)
+    if path.is_empty() {
+        reply_web(st_ptr, "norestore|1")
+        return
+    }
+    if neromath.win32.read_utf8_file(path, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(content) {
+        reply_web(st_ptr, "restore|$content")
+    } else {
+        reply_web(st_ptr, "norestore|1")
+    }
+}
+
+priv fn clear_autosave_file(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32 } {
+    let path = autosave_path(st_ptr)
+    if !path.is_empty() {
+        let _ = neromath.win32.Win32.delete_file_w(neromath.win32.to_wide_nul(path))
+    }
+}
+
+// ── A4 PDF export via ICoreWebView2_7::PrintToPdf ───────────────────────────────────────────
+
+priv fn make_a4_settings(web: u64) -> u64 needs { std.Unsafe, neromath.com.ComCall } {
+    let wv2_2 = neromath.com.qi(web, neromath.com.IID_WV2_2)
+    if wv2_2 == 0 { return 0 }
+    let env: u64 = 0
+    let hr_env = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(wv2_2, 67), wv2_2, mut env)
+    neromath.com.release(wv2_2)
+    if !neromath.com.succeeded(hr_env) || env == 0 { return 0 }
+    let env6 = neromath.com.qi(env, neromath.com.IID_ENV6)
+    neromath.com.release(env)
+    if env6 == 0 { return 0 }
+    let settings: u64 = 0
+    let hr_s = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(env6, 14), env6, mut settings)
+    neromath.com.release(env6)
+    if !neromath.com.succeeded(hr_s) || settings == 0 { return 0 }
+
+    let w_in: f64 = 210.0 / 25.4
+    let h_in: f64 = 297.0 / 25.4
+    let m_in: f64 = 18.0 / 25.4
+    let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 8), settings, w_in)
+    let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 10), settings, h_in)
+    let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 12), settings, m_in)
+    let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 14), settings, m_in)
+    let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 16), settings, m_in)
+    let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 18), settings, m_in)
+    let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 20), settings, 0)
+    let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 24), settings, 0)
+    settings
+}
+
+priv fn save_pdf(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
+    let st = read_state(st_ptr)
+    if st.web == 0 {
+        reply_web(st_ptr, "error|Esportazione PDF non supportata dal runtime.")
+        return
+    }
+    let printer = neromath.com.qi(st.web, neromath.com.IID_WV2_7)
+    if printer == 0 {
+        reply_web(st_ptr, "error|Esportazione PDF non supportata dal runtime.")
+        return
+    }
+    let .Some(path) = choose_file(st.npp.npp_handle, "compito.pdf", [("PDF (*.pdf)", "*.pdf")], "pdf", true) else {
+        neromath.com.release(printer)
+        reply_web(st_ptr, "error|Esportazione annullata.")
+        return
+    }
+    let settings = make_a4_settings(st.web)
+    let handler = neromath.com.new_handler(neromath.com.IID_PRINT_PDF, HostSyms.on_pdf_done().raw(), st_ptr)
+    let w_path = neromath.win32.to_wide_nul(path)
+    let hr = neromath.com.ComCall.hr_wstr_u64_u64(neromath.com.vtbl_slot(printer, 80), printer, w_path, settings, handler)
+    neromath.com.release(handler)
+    neromath.com.release(settings)
+    neromath.com.release(printer)
+    if !neromath.com.succeeded(hr) {
+        reply_web(st_ptr, "error|Impossibile avviare la stampa PDF.")
+    }
+}
+
+// ── Dock expansion (Notepad++ 8.8.5 audited layout guard) ───────────────────────────────────
+
+@c_fn("neromath_enum_dock_cb")
+pub fn enum_dock_cb(hwnd: u64, lp: i64) -> i32 {
+    if lp == 0 { return 1 }
+    provide { std.Unsafe, neromath.win32.Win32 } {
+        let f_ptr = std.ffi.MutPtr.from_raw<neromath.win32.DockSearch>(lp.to_u64())
+        let f = f_ptr.read()
+        let cls_buf: Vec<u16> = Vec.filled(64, 0u16)
+        let n = neromath.win32.Win32.get_class_name_w(hwnd, mut cls_buf, 64)
+        if n <= 0 { return 1 }
+        let klass = neromath.win32.wide_slice_to_str(cls_buf)
+        if klass == "dockingManager" {
+            f = neromath.win32.DockSearch { manager: hwnd, ..f }
+            f_ptr.write(f)
+        }
+        if klass == "nsdockspliter" && neromath.win32.Win32.is_window_visible(hwnd) != 0 {
+            let r = neromath.win32.Rect { left: 0, top: 0, right: 0, bottom: 0 }
+            let _ = neromath.win32.Win32.get_window_rect(hwnd, mut r)
+            let gap = f.panel_rect.top - r.bottom
+            let overlap = std.num.min(r.right, f.panel_rect.right) - std.num.max(r.left, f.panel_rect.left)
+            if gap >= 0 && gap < f.best && overlap > (f.panel_rect.right - f.panel_rect.left) / 2 {
+                f = neromath.win32.DockSearch { best: gap, splitter: hwnd, ..f }
+                f_ptr.write(f)
+            }
+        }
+        1
+    }
+}
+
+priv fn expand_dock(st_ptr: u64) -> bool needs { std.Unsafe, neromath.win32.Win32, HostSyms } {
+    let st = read_state(st_ptr)
+    if st.panel == 0 || neromath.win32.Win32.is_window(st.panel) == 0 { return false }
+    if neromath.win32.Win32.get_ancestor(st.panel, neromath.win32.GA_ROOT) != st.npp.npp_handle {
+        return false
+    }
+    let ver = neromath.win32.Win32.send_message_w(st.npp.npp_handle, neromath.win32.NPPM_GETNPPVERSION, 0, 0).to_u64()
+    let hi = (ver >> 16) & 0xFFFF
+    let lo = ver & 0xFFFF
+    if hi != 8 || lo != 85 { return false }
+
+    let main_rc = neromath.win32.Rect { left: 0, top: 0, right: 0, bottom: 0 }
+    let panel_rc = neromath.win32.Rect { left: 0, top: 0, right: 0, bottom: 0 }
+    let _ = neromath.win32.Win32.get_window_rect(st.npp.npp_handle, mut main_rc)
+    let _ = neromath.win32.Win32.get_window_rect(st.panel, mut panel_rc)
+    if panel_rc.bottom < main_rc.bottom - 100 { return false }
+
+    let ds_ptr = neromath.win32.heap_zalloc(std.mem.size_of<neromath.win32.DockSearch>())
+    if ds_ptr == 0 { return false }
+    std.ffi.MutPtr.from_raw<neromath.win32.DockSearch>(ds_ptr).write(neromath.win32.DockSearch {
+        manager: 0,
+        splitter: 0,
+        panel_rect: panel_rc,
+        best: 81,
+        pad0: 0,
+    })
+    let _ = neromath.win32.Win32.enum_child_windows(st.npp.npp_handle, HostSyms.enum_dock_cb().raw(), ds_ptr.to_i64())
+    let f = std.ffi.Ptr.from_raw<neromath.win32.DockSearch>(ds_ptr).read()
+    neromath.win32.heap_dealloc(ds_ptr)
+
+    if f.manager == 0 || f.splitter == 0 { return false }
+    let offset = neromath.protocol.dock_offset(
+        (main_rc.bottom - main_rc.top).to_i64(),
+        (panel_rc.bottom - panel_rc.top).to_i64(),
+    )
+    if offset == 0 { return true }
+    if offset < 0 { return false }
+    let _ = neromath.win32.Win32.send_message_w(f.manager, neromath.win32.DMM_MOVE_SPLITTER, offset.to_u64(), f.splitter.to_i64())
+    true
+}
+
+// ── Scintilla insertion & web-message dispatcher ────────────────────────────────────────────
+
+priv fn insert_into_scintilla(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    let sci = current_scintilla(st.npp)
+    if sci == 0 || neromath.win32.Win32.send_message_w(sci, neromath.win32.SCI_GETREADONLY, 0, 0) != 0 {
+        reply_web(st_ptr, "error|Documento non modificabile.")
+        return
+    }
+    let cp_raw = neromath.win32.Win32.send_message_w(sci, neromath.win32.SCI_GETCODEPAGE, 0, 0).to_i32()
+    let cp: u32 = if cp_raw <= 0 { neromath.win32.CP_ACP } else { cp_raw.to_u32() }
+
+    let buf_ptr: u64 = if cp == neromath.win32.CP_UTF8 {
+        neromath.win32.heap_alloc_utf8(text)
+    } else {
+        let wide = neromath.win32.to_wide_nul(text)
+        let needed = neromath.win32.Win32.wide_char_to_multi_byte(cp, 0, wide, -1, 0, 0, 0, 0)
+        if needed <= 0 {
+            reply_web(st_ptr, "error|Codifica non supportata.")
+            return
+        }
+        let p = neromath.win32.heap_zalloc(needed.to_u64() + 1)
+        if p == 0 {
+            reply_web(st_ptr, "error|Memoria insufficiente.")
+            return
+        }
+        let written = neromath.win32.Win32.wide_char_to_multi_byte(cp, 0, wide, -1, p, needed, 0, 0)
+        if written <= 0 {
+            neromath.win32.heap_dealloc(p)
+            reply_web(st_ptr, "error|Codifica non supportata.")
+            return
+        }
+        p
+    }
+    if buf_ptr == 0 {
+        reply_web(st_ptr, "error|Memoria insufficiente.")
+        return
+    }
+    let _ = neromath.win32.Win32.send_message_w(sci, neromath.win32.SCI_BEGINUNDOACTION, 0, 0)
+    let _ = neromath.win32.Win32.send_message_w(sci, neromath.win32.SCI_REPLACESEL, 0, buf_ptr.to_i64())
+    let _ = neromath.win32.Win32.send_message_w(sci, neromath.win32.SCI_ENDUNDOACTION, 0, 0)
+    neromath.win32.heap_dealloc(buf_ptr)
+    reply_web(st_ptr, "ok|Inserito nel documento. Ctrl+Z per annullare.")
+}
+
+priv fn handle_web_message(st_ptr: u64, msg: str)
+    needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms }
+{
+    match neromath.protocol.parse(msg) {
+        .Err(r) => reply_web(st_ptr, neromath.protocol.refusal_text(r)),
+        .Ok(.Theme) => report_theme(st_ptr),
+        .Ok(.Expand) => {
+            if expand_dock(st_ptr) {
+                reply_web(st_ptr, "ok|Foglio espanso.")
+            } else {
+                reply_web(st_ptr, "error|Trascina verso l'alto il divisore del pannello.")
+            }
+        }
+        .Ok(.SaveProject(text)) => save_project(st_ptr, text),
+        .Ok(.LoadProject) => open_project(st_ptr),
+        .Ok(.SaveMarkdown(text)) => save_markdown(st_ptr, text),
+        .Ok(.Pdf) => save_pdf(st_ptr),
+        .Ok(.Autosave(text)) => write_autosave(st_ptr, text),
+        .Ok(.Restore) => restore_autosave(st_ptr),
+        .Ok(.ClearAutosave) => clear_autosave_file(st_ptr),
+        .Ok(.Insert(text)) => insert_into_scintilla(st_ptr, text),
+    }
+}
+
+// ── WebView2 COM callback handlers ──────────────────────────────────────────────────────────
+
+@c_fn("neromath_on_pdf_done")
+pub fn on_pdf_done(this: u64, hr: i32, ok: i32) -> i32 {
+    provide { std.Unsafe, neromath.com.ComCall } {
+        let st_ptr = neromath.com.handler_ctx(this)
+        if st_ptr != 0 {
+            let st = read_state(st_ptr)
+            if st.closing == 0 {
+                if neromath.com.succeeded(hr) && ok != 0 {
+                    reply_web(st_ptr, "ok|PDF esportato.")
+                } else {
+                    reply_web(st_ptr, "error|Esportazione PDF non riuscita.")
+                }
+            }
+        }
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_on_nav_starting")
+pub fn on_nav_starting(_this: u64, _sender: u64, args: u64) -> i32 {
+    if args == 0 { return neromath.com.S_OK }
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+        let uri_ptr: u64 = 0
+        let hr = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(args, 3), args, mut uri_ptr)
+        if neromath.com.succeeded(hr) {
+            let uri = neromath.win32.read_wide_ptr(uri_ptr, 2048)
+            if !neromath.protocol.allowed_uri(uri) {
+                let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(args, 8), args, 1)
+            }
+        }
+        if uri_ptr != 0 {
+            neromath.win32.Win32.co_task_mem_free(uri_ptr)
+        }
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_on_new_window")
+pub fn on_new_window(_this: u64, _sender: u64, args: u64) -> i32 {
+    if args == 0 { return neromath.com.S_OK }
+    provide { std.Unsafe, neromath.com.ComCall } {
+        let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(args, 6), args, 1)
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_on_web_message")
+pub fn on_web_message(this: u64, _sender: u64, args: u64) -> i32 {
+    if args == 0 { return neromath.com.S_OK }
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+        let st_ptr = neromath.com.handler_ctx(this)
+        if st_ptr == 0 { return neromath.com.S_OK }
+        let st = read_state(st_ptr)
+        if st.closing != 0 || st.panel == 0 { return neromath.com.S_OK }
+
+        let src_ptr: u64 = 0
+        let txt_ptr: u64 = 0
+        let hr_src = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(args, 3), args, mut src_ptr)
+        let allowed = neromath.com.succeeded(hr_src)
+            && neromath.protocol.allowed_uri(neromath.win32.read_wide_ptr(src_ptr, 2048))
+        if allowed {
+            let hr_txt = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(args, 5), args, mut txt_ptr)
+            if neromath.com.succeeded(hr_txt) && txt_ptr != 0 {
+                let text = neromath.win32.read_wide_ptr(txt_ptr, neromath.protocol.MAX_MESSAGE_BYTES)
+                let copy_ptr = neromath.win32.heap_alloc_utf8(text)
+                if copy_ptr != 0 {
+                    if neromath.win32.Win32.post_message_w(st.panel, neromath.win32.WM_APP_MSG, 0, copy_ptr.to_i64()) == 0 {
+                        neromath.win32.heap_dealloc(copy_ptr)
+                    }
+                }
+            }
+        }
+        if src_ptr != 0 { neromath.win32.Win32.co_task_mem_free(src_ptr) }
+        if txt_ptr != 0 { neromath.win32.Win32.co_task_mem_free(txt_ptr) }
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_on_ctrl_created")
+pub fn on_ctrl_created(this: u64, hr: i32, ctrl: u64) -> i32 {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
+        let st_ptr = neromath.com.handler_ctx(this)
+        if st_ptr == 0 { return neromath.com.S_OK }
+        let st = read_state(st_ptr)
+        st = HostState { initializing: 0, ..st }
+        write_state(st_ptr, move st)
+        let cur = read_state(st_ptr)
+        if cur.closing != 0 || cur.panel == 0 {
+            if ctrl != 0 {
+                let _ = neromath.com.ComCall.hr_void(neromath.com.vtbl_slot(ctrl, 24), ctrl)
+            }
+            return neromath.com.S_OK
+        }
+        if !neromath.com.succeeded(hr) || ctrl == 0 {
+            show_error(st_ptr, "Impossibile aprire WebView2.")
+            return neromath.com.S_OK
+        }
+        neromath.com.add_ref(ctrl)
+        let web: u64 = 0
+        let _ = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(ctrl, 25), ctrl, mut web)
+        if web == 0 {
+            neromath.com.release(ctrl)
+            show_error(st_ptr, "WebView2 non inizializzato.")
+            return neromath.com.S_OK
+        }
+        write_state(st_ptr, HostState { controller: ctrl, web, ..cur })
+
+        // Map virtual offline host https://neromath.local/ -> assets/
+        let mapped = neromath.com.qi(web, neromath.com.IID_WV2_3)
+        if mapped == 0 {
+            show_error(st_ptr, "Risorse offline non disponibili.")
+            return neromath.com.S_OK
+        }
+        let assets = neromath.win32.read_wide_ptr(cur.assets_dir_ptr, 520)
+        let hr_map = neromath.com.ComCall.hr_wstr_wstr_i32(
+            neromath.com.vtbl_slot(mapped, 71),
+            mapped,
+            neromath.win32.to_wide_nul("neromath.local"),
+            neromath.win32.to_wide_nul(assets),
+            neromath.com.ACCESS_KIND_DENY_CORS,
+        )
+        neromath.com.release(mapped)
+        if !neromath.com.succeeded(hr_map) {
+            show_error(st_ptr, "Risorse offline non disponibili.")
+            return neromath.com.S_OK
+        }
+
+        // Harden WebView2 settings
+        let settings: u64 = 0
+        let hr_set = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(web, 3), web, mut settings)
+        if neromath.com.succeeded(hr_set) && settings != 0 {
+            let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 16), settings, 0) // AreHostObjectsAllowed = FALSE
+            let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 6), settings, 1)  // IsWebMessageEnabled = TRUE
+            let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 14), settings, 0) // AreDefaultContextMenusEnabled = FALSE
+            let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 12), settings, 0) // AreDevToolsEnabled = FALSE
+            neromath.com.release(settings)
+        }
+
+        // Register navigation, popup and message handlers
+        let tok: i64 = 0
+        let nav_h = neromath.com.new_handler(neromath.com.IID_NAV_STARTING, HostSyms.on_nav_starting().raw(), st_ptr)
+        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 7), web, nav_h, mut tok)
+        neromath.com.release(nav_h)
+
+        let win_h = neromath.com.new_handler(neromath.com.IID_NEW_WINDOW, HostSyms.on_new_window().raw(), st_ptr)
+        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 44), web, win_h, mut tok)
+        neromath.com.release(win_h)
+
+        let msg_h = neromath.com.new_handler(neromath.com.IID_WEB_MESSAGE, HostSyms.on_web_message().raw(), st_ptr)
+        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 34), web, msg_h, mut tok)
+        neromath.com.release(msg_h)
+
+        if cur.label != 0 {
+            let _ = neromath.win32.Win32.show_window(cur.label, neromath.win32.SW_HIDE)
+        }
+        resize_panel(st_ptr)
+        let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(ctrl, 4), ctrl, 1)
+        let _ = neromath.com.ComCall.hr_wstr(
+            neromath.com.vtbl_slot(web, 5),
+            web,
+            neromath.win32.to_wide_nul("https://neromath.local/index.html"),
+        )
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_on_env_created")
+pub fn on_env_created(this: u64, hr: i32, env: u64) -> i32 {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
+        let st_ptr = neromath.com.handler_ctx(this)
+        if st_ptr == 0 { return neromath.com.S_OK }
+        let st = read_state(st_ptr)
+        if st.closing != 0 || st.panel == 0 { return neromath.com.S_OK }
+        if !neromath.com.succeeded(hr) || env == 0 {
+            write_state(st_ptr, HostState { initializing: 0, ..st })
+            show_error(st_ptr, "WebView2 non disponibile.")
+            return neromath.com.S_OK
+        }
+        let ctrl_h = neromath.com.new_handler(neromath.com.IID_CTRL_COMPLETED, HostSyms.on_ctrl_created().raw(), st_ptr)
+        let h = neromath.com.ComCall.hr_u64_u64(neromath.com.vtbl_slot(env, 3), env, st.panel, ctrl_h)
+        neromath.com.release(ctrl_h)
+        if !neromath.com.succeeded(h) {
+            write_state(st_ptr, HostState { initializing: 0, ..st })
+            show_error(st_ptr, "Errore avvio WebView2.")
+        }
+        neromath.com.S_OK
+    }
+}
+
+priv fn open_browser(st_ptr: u64)
+    needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms }
+{
+    let st = read_state(st_ptr)
+    if st.closing != 0 || st.initializing != 0 || st.controller != 0 { return }
+    let ci = neromath.win32.Win32.co_initialize_ex(0, neromath.win32.COINIT_APARTMENTTHREADED)
+    let co_init: u32 = if neromath.com.succeeded(ci) { 1 } else { st.co_init }
+    write_state(st_ptr, HostState { initializing: 1, co_init, ..st })
+
+    let mod_buf: Vec<u16> = Vec.filled(520, 0u16)
+    let _ = neromath.win32.Win32.get_module_file_name_w(st.module, mut mod_buf, 520)
+    let dll_path = neromath.win32.wide_slice_to_str(mod_buf)
+    let assets = neromath.win32.join_path(neromath.win32.parent_dir(dll_path), "assets")
+
+    let local_ptr: u64 = 0
+    let hr_local = neromath.win32.Win32.sh_get_known_folder_path(
+        neromath.win32.FOLDERID_LOCAL_APP_DATA,
+        0,
+        0,
+        mut local_ptr,
+    )
+    if !neromath.com.succeeded(hr_local) || local_ptr == 0 {
+        let cur = read_state(st_ptr)
+        write_state(st_ptr, HostState { initializing: 0, ..cur })
+        show_error(st_ptr, "Cartella locale non trovata.")
+        return
+    }
+    let local_dir = neromath.win32.read_wide_ptr(local_ptr, 520)
+    neromath.win32.Win32.co_task_mem_free(local_ptr)
+
+    let app_dir = neromath.win32.join_path(local_dir, "NeroMath")
+    let cache = neromath.win32.join_path(app_dir, "WebView2")
+    let autosave = neromath.win32.join_path(app_dir, "autosave.nmath")
+    neromath.win32.ensure_dir(cache)
+
+    if !neromath.win32.path_exists(neromath.win32.join_path(assets, "index.html")) {
+        let cur = read_state(st_ptr)
+        write_state(st_ptr, HostState { initializing: 0, ..cur })
+        show_error(st_ptr, "assets/index.html mancante.")
+        return
+    }
+
+    let cur = read_state(st_ptr)
+    if cur.assets_dir_ptr != 0 { neromath.win32.heap_dealloc(cur.assets_dir_ptr) }
+    if cur.autosave_path_ptr != 0 { neromath.win32.heap_dealloc(cur.autosave_path_ptr) }
+    write_state(st_ptr, HostState {
+        assets_dir_ptr: heap_alloc_wide(assets),
+        autosave_path_ptr: heap_alloc_wide(autosave),
+        ..cur
+    })
+
+    let env_h = neromath.com.new_handler(neromath.com.IID_ENV_COMPLETED, HostSyms.on_env_created().raw(), st_ptr)
+    let started = neromath.win32.Win32.create_webview2_env(0, neromath.win32.to_wide_nul(cache), 0, env_h)
+    neromath.com.release(env_h)
+    if !neromath.com.succeeded(started) {
+        let now = read_state(st_ptr)
+        write_state(st_ptr, HostState { initializing: 0, ..now })
+        show_error(st_ptr, "Runtime WebView2 non disponibile.")
+    }
+}
+
+// ── Panel window procedure & menu commands ──────────────────────────────────────────────────
+
+@c_fn("neromath_panel_wnd_proc")
+pub fn panel_wnd_proc(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
+        let st_ptr = get_or_init_state()
+        if msg == neromath.win32.WM_APP_MSG {
+            if neromath.win32.heap_take_utf8(lp.to_u64(), neromath.protocol.MAX_MESSAGE_BYTES) is .Some(text) {
+                if st_ptr != 0 && read_state(st_ptr).closing == 0 {
+                    handle_web_message(st_ptr, text)
+                }
+            }
+            return 0
+        }
+        if msg == neromath.win32.WM_SIZE {
+            if st_ptr != 0 { resize_panel(st_ptr) }
+            return 0
+        }
+        if msg == neromath.win32.WM_CLOSE {
+            if st_ptr != 0 {
+                let st = read_state(st_ptr)
+                let _ = neromath.win32.Win32.send_message_w(st.npp.npp_handle, neromath.win32.NPPM_DMMHIDE, 0, hwnd.to_i64())
+            }
+            return 0
+        }
+        neromath.win32.Win32.def_window_proc_w(hwnd, msg, wp, lp)
+    }
+}
+
+@c_fn("neromath_cmd_open_panel")
+pub fn cmd_open_panel() {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
+        let st_ptr = get_or_init_state()
+        if st_ptr == 0 { return }
+        let st = read_state(st_ptr)
+        if st.closing != 0 { return }
+
+        if st.panel == 0 {
+            let class_w = neromath.win32.to_wide_nul(PANEL_CLASS)
+            if st.class_registered == 0 {
+                let cls_ptr = heap_alloc_wide(PANEL_CLASS)
+                let wc = neromath.win32.WndClassExW {
+                    cb_size: std.mem.size_of<neromath.win32.WndClassExW>().to_u32(),
+                    style: 0,
+                    lpfn_wnd_proc: HostSyms.panel_wnd_proc().raw(),
+                    cb_cls_extra: 0,
+                    cb_wnd_extra: 0,
+                    h_instance: st.module,
+                    h_icon: 0,
+                    h_cursor: neromath.win32.Win32.load_cursor_w(0, neromath.win32.IDC_ARROW),
+                    hbr_background: neromath.win32.COLOR_WINDOW,
+                    lpsz_menu_name: 0,
+                    lpsz_class_name: cls_ptr,
+                    h_icon_sm: 0,
+                }
+                let _ = neromath.win32.Win32.register_class_ex_w(wc)
+                neromath.win32.heap_dealloc(cls_ptr)
+                st = HostState { class_registered: 1, ..st }
+                write_state(st_ptr, move st)
+                st = read_state(st_ptr)
+            }
+
+            let style = neromath.win32.WS_CHILD | neromath.win32.WS_CLIPCHILDREN | neromath.win32.WS_CLIPSIBLINGS
+            let panel = neromath.win32.Win32.create_window_ex_w(
+                neromath.win32.WS_EX_CONTROLPARENT,
+                class_w,
+                neromath.win32.to_wide_nul("NeroMath"),
+                style,
+                0,
+                0,
+                640,
+                320,
+                st.npp.npp_handle,
+                0,
+                st.module,
+                0,
+            )
+            if panel == 0 {
+                let _ = neromath.win32.Win32.message_box_w(
+                    st.npp.npp_handle,
+                    neromath.win32.to_wide_nul("Impossibile creare il pannello."),
+                    neromath.win32.to_wide_nul("NeroMath"),
+                    neromath.win32.MB_ICONERROR,
+                )
+                return
+            }
+            let lbl = neromath.win32.Win32.create_window_ex_w(
+                0,
+                neromath.win32.to_wide_nul("STATIC"),
+                neromath.win32.to_wide_nul("NeroMath - inizializzazione dell'editor offline..."),
+                neromath.win32.WS_CHILD | neromath.win32.WS_VISIBLE | neromath.win32.SS_LEFT,
+                12,
+                12,
+                600,
+                50,
+                panel,
+                0,
+                st.module,
+                0,
+            )
+            write_state(st_ptr, HostState { panel, label: lbl, ..st })
+
+            let cur = read_state(st_ptr)
+            if cur.dock_ptr != 0 {
+                std.ffi.MutPtr.from_raw<neromath.win32.TbData>(cur.dock_ptr).write(neromath.win32.TbData {
+                    h_client: panel,
+                    psz_name: cur.dock_title_ptr,
+                    dlg_id: 0,
+                    u_mask: neromath.win32.DWS_DF_CONT_BOTTOM | neromath.win32.DWS_USEOWNDARKMODE,
+                    h_icon_tab: 0,
+                    psz_add_info: 0,
+                    rc_float: neromath.win32.Rect { left: 0, top: 0, right: 0, bottom: 0 },
+                    i_prev_cont: 0,
+                    pad0: 0,
+                    psz_module_name: cur.dll_name_ptr,
+                })
+                let _ = neromath.win32.Win32.send_message_w(
+                    cur.npp.npp_handle,
+                    neromath.win32.NPPM_DMMREGASDCKDLG,
+                    0,
+                    cur.dock_ptr.to_i64(),
+                )
+            }
+        }
+
+        let cur = read_state(st_ptr)
+        let _ = neromath.win32.Win32.send_message_w(cur.npp.npp_handle, neromath.win32.NPPM_DMMSHOW, 0, cur.panel.to_i64())
+        let _ = expand_dock(st_ptr)
+        open_browser(st_ptr)
+        resize_panel(st_ptr)
+    }
+}
+
+@c_fn("neromath_cmd_about")
+pub fn cmd_about() {
+    provide { std.Unsafe, neromath.win32.Win32, HostSyms } {
+        let st_ptr = get_or_init_state()
+        let owner = if st_ptr != 0 { read_state(st_ptr).npp.npp_handle } else { 0 }
+        let msg = "NeroMath $VERSION_STR\nEditor matematico visuale offline (MathLive + Blood).\nCtrl+Alt+M - Apri pannello."
+        let _ = neromath.win32.Win32.message_box_w(
+            owner,
+            neromath.win32.to_wide_nul(msg),
+            neromath.win32.to_wide_nul("NeroMath"),
+            neromath.win32.MB_OK,
+        )
+    }
+}
+
+// ── 6 Notepad++ Plugin ABI Exports ──────────────────────────────────────────────────────────
+
+@export("setInfo")
+pub fn exp_set_info(move data: neromath.win32.NppData) {
+    provide { std.Unsafe, neromath.win32.Win32, HostSyms } {
+        let st_ptr = get_or_init_state()
+        if st_ptr == 0 { return }
+        let st = read_state(st_ptr)
+        write_state(st_ptr, HostState { npp: data, ..st })
+    }
+}
+
+@export("getName")
+pub fn exp_get_name() -> std.ffi.Ptr<u16> {
+    provide { std.Unsafe, neromath.win32.Win32, HostSyms } {
+        let st_ptr = get_or_init_state()
+        let ptr = if st_ptr != 0 { read_state(st_ptr).plugin_name_ptr } else { 0 }
+        std.ffi.Ptr.from_raw<u16>(ptr)
+    }
+}
+
+@export("getFuncsArray")
+pub fn exp_get_funcs_array(mut count: i32) -> std.ffi.Ptr<neromath.win32.FuncItem> {
+    provide { std.Unsafe, neromath.win32.Win32, HostSyms } {
+        count = 2
+        let st_ptr = get_or_init_state()
+        let ptr = if st_ptr != 0 { read_state(st_ptr).commands_ptr } else { 0 }
+        std.ffi.Ptr.from_raw<neromath.win32.FuncItem>(ptr)
+    }
+}
+
+@export("beNotified")
+pub fn exp_be_notified(e: Option<std.ffi.Ptr<neromath.win32.SciNotifyHeader>>) {
+    let .Some(hdr_ptr) = e else { return }
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, HostSyms } {
+        let hdr = hdr_ptr.read()
+        if hdr.code == neromath.win32.NPPN_SHUTDOWN {
+            let st_ptr = get_or_init_state()
+            if st_ptr == 0 { return }
+            let st = read_state(st_ptr)
+            write_state(st_ptr, HostState { closing: 1, controller: 0, web: 0, ..st })
+            if st.controller != 0 {
+                let _ = neromath.com.ComCall.hr_void(neromath.com.vtbl_slot(st.controller, 24), st.controller)
+            }
+            neromath.com.release(st.web)
+            neromath.com.release(st.controller)
+            if st.co_init != 0 {
+                neromath.win32.Win32.co_uninitialize()
+            }
+        }
+    }
+}
+
+@export("messageProc")
+pub fn exp_message_proc(_msg: u32, _wp: u64, _lp: i64) -> i64 {
+    1
+}
+
+@export("isUnicode")
+pub fn exp_is_unicode() -> i32 {
+    1
+}

@@ -1,0 +1,554 @@
+/// Win32, Notepad++ and Scintilla C-ABI structs, constants and FFI bindings for NeroMath.
+namespace neromath.win32
+
+// ── Win32 / Notepad++ / Scintilla constants ─────────────────────────────────────────────────
+
+pub const WM_SIZE: u32 = 0x0005
+pub const WM_CLOSE: u32 = 0x0010
+pub const WM_APP_MSG: u32 = 0x8000 + 42
+
+pub const WS_CHILD: u32 = 0x4000_0000
+pub const WS_VISIBLE: u32 = 0x1000_0000
+pub const WS_CLIPCHILDREN: u32 = 0x0200_0000
+pub const WS_CLIPSIBLINGS: u32 = 0x0400_0000
+pub const WS_EX_CONTROLPARENT: u32 = 0x0001_0000
+pub const SS_LEFT: u32 = 0x0000_0000
+
+pub const SW_HIDE: i32 = 0
+pub const SW_SHOW: i32 = 5
+
+pub const MB_OK: u32 = 0x0000_0000
+pub const MB_ICONERROR: u32 = 0x0000_0010
+
+pub const GA_ROOT: u32 = 2
+pub const IDC_ARROW: u64 = 32512
+pub const COLOR_WINDOW: u64 = 6
+
+pub const HEAP_ZERO_MEMORY: u32 = 0x0000_0008
+pub const GET_MODULE_HANDLE_EX_FLAG_PIN: u32 = 0x0000_0001
+pub const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: u32 = 0x0000_0004
+pub const GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT: u32 = 0x0000_0002
+
+pub const COINIT_APARTMENTTHREADED: u32 = 0x2
+
+pub const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFF_FFFF
+pub const INVALID_HANDLE_VALUE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+pub const GENERIC_READ: u32 = 0x8000_0000
+pub const GENERIC_WRITE: u32 = 0x4000_0000
+pub const FILE_SHARE_READ: u32 = 0x0000_0001
+pub const CREATE_ALWAYS: u32 = 2
+pub const OPEN_EXISTING: u32 = 3
+pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080
+pub const MOVEFILE_REPLACE_EXISTING: u32 = 0x0000_0001
+
+pub const CP_ACP: u32 = 0
+pub const CP_UTF8: u32 = 65001
+
+pub const OFN_OVERWRITEPROMPT: u32 = 0x0000_0002
+pub const OFN_NOCHANGEDIR: u32 = 0x0000_0008
+pub const OFN_PATHMUSTEXIST: u32 = 0x0000_0800
+pub const OFN_FILEMUSTEXIST: u32 = 0x0000_1000
+
+// Notepad++ messages (WM_USER = 0x0400, NPPMSG = WM_USER + 1000 = 2024)
+pub const NPPMSG: u32 = 2024
+pub const NPPM_GETCURRENTSCINTILLA: u32 = NPPMSG + 4
+pub const NPPM_DMMSHOW: u32 = NPPMSG + 30
+pub const NPPM_DMMHIDE: u32 = NPPMSG + 31
+pub const NPPM_DMMREGASDCKDLG: u32 = NPPMSG + 33
+pub const NPPM_GETNPPVERSION: u32 = NPPMSG + 50
+pub const NPPN_SHUTDOWN: u32 = 1009
+
+// Docking constants
+pub const DWS_USEOWNDARKMODE: u32 = 0x0000_0008
+pub const DWS_DF_CONT_BOTTOM: u32 = 0x3000_0000
+pub const DMM_MOVE_SPLITTER: u32 = 0x500B
+
+// Scintilla messages
+pub const SCI_BEGINUNDOACTION: u32 = 2078
+pub const SCI_ENDUNDOACTION: u32 = 2079
+pub const SCI_GETCODEPAGE: u32 = 2137
+pub const SCI_GETREADONLY: u32 = 2140
+pub const SCI_REPLACESEL: u32 = 2170
+pub const SCI_STYLEGETFORE: u32 = 2481
+pub const SCI_STYLEGETBACK: u32 = 2482
+pub const STYLE_DEFAULT: u64 = 32
+
+// ── @repr(C) structs matching Win64 MSVC ABI byte-for-byte ──────────────────────────────────
+
+@repr(C)
+@derive(Copy, Eq)
+pub struct Guid {
+    pub lo: u64
+    pub hi: u64
+}
+
+pub const FOLDERID_LOCAL_APP_DATA: Guid = Guid {
+    lo: 0x4FCF_6FBA_F1B3_2785u64,
+    hi: 0x9170_157F_8E7B_559Du64,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct Rect {
+    pub left: i32
+    pub top: i32
+    pub right: i32
+    pub bottom: i32
+}
+
+@repr(C)
+@derive(Copy)
+pub struct NppData {
+    pub npp_handle: u64
+    pub scintilla_main: u64
+    pub scintilla_second: u64
+}
+
+@repr(C)
+@derive(Copy)
+pub struct ShortcutKey {
+    pub is_ctrl: u8
+    pub is_alt: u8
+    pub is_shift: u8
+    pub key: u8
+}
+
+@repr(C)
+@derive(Copy)
+pub struct FuncItem {
+    pub item_name: [u16; 64]
+    pub p_func: u64
+    pub cmd_id: i32
+    pub init_to_check: u8
+    pub pad0: u8
+    pub pad1: u8
+    pub pad2: u8
+    pub p_sh_key: u64
+}
+
+@repr(C)
+@derive(Copy)
+pub struct TbData {
+    pub h_client: u64
+    pub psz_name: u64
+    pub dlg_id: i32
+    pub u_mask: u32
+    pub h_icon_tab: u64
+    pub psz_add_info: u64
+    pub rc_float: Rect
+    pub i_prev_cont: i32
+    pub pad0: i32
+    pub psz_module_name: u64
+}
+
+@repr(C)
+@derive(Copy)
+pub struct SciNotifyHeader {
+    pub hwnd_from: u64
+    pub id_from: u64
+    pub code: u32
+    pub pad0: u32
+}
+
+@repr(C)
+@derive(Copy)
+pub struct OpenFileNameW {
+    pub l_struct_size: u32
+    pub pad0: u32
+    pub hwnd_owner: u64
+    pub h_instance: u64
+    pub lpstr_filter: u64
+    pub lpstr_custom_filter: u64
+    pub n_max_cust_filter: u32
+    pub n_filter_index: u32
+    pub lpstr_file: u64
+    pub n_max_file: u32
+    pub pad1: u32
+    pub lpstr_file_title: u64
+    pub n_max_file_title: u32
+    pub pad2: u32
+    pub lpstr_initial_dir: u64
+    pub lpstr_title: u64
+    pub flags: u32
+    pub n_file_offset: u16
+    pub n_file_extension: u16
+    pub lpstr_def_ext: u64
+    pub l_cust_data: i64
+    pub lpfn_hook: u64
+    pub lp_template_name: u64
+    pub pv_reserved: u64
+    pub dw_reserved: u32
+    pub flags_ex: u32
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WndClassExW {
+    pub cb_size: u32
+    pub style: u32
+    pub lpfn_wnd_proc: u64
+    pub cb_cls_extra: i32
+    pub cb_wnd_extra: i32
+    pub h_instance: u64
+    pub h_icon: u64
+    pub h_cursor: u64
+    pub hbr_background: u64
+    pub lpsz_menu_name: u64
+    pub lpsz_class_name: u64
+    pub h_icon_sm: u64
+}
+
+@repr(C)
+@derive(Copy)
+pub struct DockSearch {
+    pub manager: u64
+    pub splitter: u64
+    pub panel_rect: Rect
+    pub best: i32
+    pub pad0: i32
+}
+
+// ── Win32 + WebView2LoaderStatic FFI imports ────────────────────────────────────────────────
+
+pub extern service Win32 {
+    // user32
+    fn message_box_w(hwnd: u64, @ptr text: [u16], @ptr caption: [u16], kind: u32) -> i32 = "MessageBoxW";
+    fn send_message_w(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 = "SendMessageW";
+    fn post_message_w(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i32 = "PostMessageW";
+    fn register_class_ex_w(wc: WndClassExW) -> u16 = "RegisterClassExW";
+    fn create_window_ex_w(
+        ex_style: u32,
+        @ptr class_name: [u16],
+        @ptr window_name: [u16],
+        style: u32,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        parent: u64,
+        menu: u64,
+        instance: u64,
+        param: u64,
+    ) -> u64 = "CreateWindowExW";
+    fn def_window_proc_w(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 = "DefWindowProcW";
+    fn get_client_rect(hwnd: u64, mut rc: Rect) -> i32 = "GetClientRect";
+    fn get_window_rect(hwnd: u64, mut rc: Rect) -> i32 = "GetWindowRect";
+    fn move_window(hwnd: u64, x: i32, y: i32, w: i32, h: i32, repaint: i32) -> i32 = "MoveWindow";
+    fn show_window(hwnd: u64, cmd: i32) -> i32 = "ShowWindow";
+    fn set_window_text_w(hwnd: u64, @ptr text: [u16]) -> i32 = "SetWindowTextW";
+    fn is_window(hwnd: u64) -> i32 = "IsWindow";
+    fn is_window_visible(hwnd: u64) -> i32 = "IsWindowVisible";
+    fn get_ancestor(hwnd: u64, flags: u32) -> u64 = "GetAncestor";
+    fn enum_child_windows(parent: u64, cb: u64, lp: i64) -> i32 = "EnumChildWindows";
+    fn get_class_name_w(hwnd: u64, @ptr mut buf: [u16], max_count: i32) -> i32 = "GetClassNameW";
+    fn load_cursor_w(instance: u64, name: u64) -> u64 = "LoadCursorW";
+
+    // kernel32
+    fn get_process_heap() -> u64 = "GetProcessHeap";
+    fn heap_alloc(heap: u64, flags: u32, bytes: u64) -> u64 = "HeapAlloc";
+    fn heap_free(heap: u64, flags: u32, mem: u64) -> i32 = "HeapFree";
+    fn get_current_process_id() -> u32 = "GetCurrentProcessId";
+    fn set_environment_variable_w(@ptr name: [u16], @ptr value: Option<[u16]>) -> i32 = "SetEnvironmentVariableW";
+    fn get_environment_variable_w(@ptr name: [u16], @ptr mut buf: [u16], size: u32) -> u32 = "GetEnvironmentVariableW";
+    fn get_module_handle_ex_w(flags: u32, addr: u64, mut out_mod: u64) -> i32 = "GetModuleHandleExW";
+    fn get_module_file_name_w(module: u64, @ptr mut buf: [u16], size: u32) -> u32 = "GetModuleFileNameW";
+    fn get_file_attributes_w(@ptr path: [u16]) -> u32 = "GetFileAttributesW";
+    fn create_directory_w(@ptr path: [u16], sec: u64) -> i32 = "CreateDirectoryW";
+    fn create_file_w(
+        @ptr path: [u16],
+        access: u32,
+        share: u32,
+        sec: u64,
+        disp: u32,
+        flags: u32,
+        tmpl: u64,
+    ) -> u64 = "CreateFileW";
+    fn read_file(handle: u64, @ptr mut buf: [u8], to_read: u32, mut read: u32, ov: u64) -> i32 = "ReadFile";
+    fn write_file(handle: u64, @ptr buf: [u8], to_write: u32, mut written: u32, ov: u64) -> i32 = "WriteFile";
+    fn close_handle(handle: u64) -> i32 = "CloseHandle";
+    fn get_file_size_ex(handle: u64, mut size: i64) -> i32 = "GetFileSizeEx";
+    fn move_file_ex_w(@ptr src: [u16], @ptr dst: [u16], flags: u32) -> i32 = "MoveFileExW";
+    fn delete_file_w(@ptr path: [u16]) -> i32 = "DeleteFileW";
+    fn wide_char_to_multi_byte(
+        cp: u32,
+        flags: u32,
+        @ptr wide: [u16],
+        wide_len: i32,
+        out_ptr: u64,
+        out_len: i32,
+        def_ch: u64,
+        used_def: u64,
+    ) -> i32 = "WideCharToMultiByte";
+
+    // comdlg32
+    fn get_save_file_name_w(mut ofn: OpenFileNameW) -> i32 = "GetSaveFileNameW";
+    fn get_open_file_name_w(mut ofn: OpenFileNameW) -> i32 = "GetOpenFileNameW";
+
+    // shell32 / ole32
+    fn sh_get_known_folder_path(rfid: Guid, flags: u32, token: u64, mut out_ptr: u64) -> i32 = "SHGetKnownFolderPath";
+    fn co_initialize_ex(reserved: u64, coinit: u32) -> i32 = "CoInitializeEx";
+    fn co_uninitialize() = "CoUninitialize";
+    fn co_task_mem_free(ptr: u64) = "CoTaskMemFree";
+
+    // WebView2LoaderStatic
+    fn create_webview2_env(
+        browser_folder: u64,
+        @ptr user_data_folder: [u16],
+        options: u64,
+        handler: u64,
+    ) -> i32 = "CreateCoreWebView2EnvironmentWithOptions";
+}
+
+// ── UTF-16 & path helpers ───────────────────────────────────────────────────────────────────
+
+/// Encodes `s` to a NUL-terminated UTF-16 `Vec<u16>`.
+pub fn to_wide_nul(s: str) -> Vec<u16> {
+    let out = std.utf16.utf8_to_utf16(s)
+    out.push(0)
+    out
+}
+
+/// Copies a NUL-terminated UTF-16 string into a fixed `[u16; 64]` buffer (always NUL-terminated).
+pub fn fill_wide_64(s: str) -> [u16; 64] {
+    let buf: [u16; 64] = [0; 64]
+    let w = std.utf16.utf8_to_utf16(s)
+    let limit = std.num.min(w.len(), 63)
+    for i in 0..limit {
+        buf[i] = w[i]
+    }
+    buf
+}
+
+/// Copies a NUL-terminated UTF-16 string into a fixed `[u16; 520]` buffer.
+pub fn write_wide_520(mut dst: [u16; 520], s: str) {
+    let w = std.utf16.utf8_to_utf16(s)
+    let limit = std.num.min(w.len(), 519)
+    for i in 0..limit {
+        dst[i] = w[i]
+    }
+    dst[limit] = 0
+}
+
+/// Reads a NUL-terminated UTF-16 string from a raw pointer into UTF-8.
+pub fn read_wide_ptr(ptr: u64, max_units: u64) -> str needs { std.Unsafe } {
+    if ptr == 0 { return "" }
+    let p = std.ffi.Ptr.from_raw<u16>(ptr)
+    let units: Vec<u16> = Vec.with_capacity<u16>(64)
+    for i in 0..max_units {
+        let u = p.read_at(i)
+        if u == 0 { break }
+        units.push(u)
+    }
+    std.utf16.utf16_to_utf8_lossy(units)
+}
+
+/// Decodes a NUL-terminated slice of UTF-16 code units into UTF-8.
+pub fn wide_slice_to_str(buf: [u16]) -> str {
+    let n: u64 = 0
+    while n < buf.len() && buf[n] != 0 {
+        n += 1
+    }
+    std.utf16.utf16_to_utf8_lossy(buf[0..n])
+}
+
+/// Returns the parent directory of a Windows path (without trailing backslash).
+pub fn parent_dir(path: str) -> str {
+    let last: u64 = 0
+    let found = false
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        if b == '\\' || b == '/' {
+            last = i
+            found = true
+        }
+    }
+    if found { path[0..last].clone() } else { "" }
+}
+
+/// Joins two Windows path segments with `\`.
+pub fn join_path(a: str, b: str) -> str {
+    if a.is_empty() { return b.clone() }
+    if a.ends_with("\\") || a.ends_with("/") {
+        "$a$b"
+    } else {
+        "$a\\$b"
+    }
+}
+
+/// Ensures `dir` exists (creating the immediate parent too if needed).
+pub fn ensure_dir(dir: str) needs { Win32 } {
+    let w = to_wide_nul(dir)
+    if Win32.get_file_attributes_w(w) != INVALID_FILE_ATTRIBUTES { return }
+    let p = parent_dir(dir)
+    if !p.is_empty() && p.len() > 2 {
+        let wp = to_wide_nul(p)
+        if Win32.get_file_attributes_w(wp) == INVALID_FILE_ATTRIBUTES {
+            let _ = Win32.create_directory_w(wp, 0)
+        }
+    }
+    let _ = Win32.create_directory_w(w, 0)
+}
+
+/// Returns true if a file or directory exists at `path`.
+pub fn path_exists(path: str) -> bool needs { Win32 } {
+    Win32.get_file_attributes_w(to_wide_nul(path)) != INVALID_FILE_ATTRIBUTES
+}
+
+/// Writes UTF-8 bytes atomically via a `.tmp` sibling and `MoveFileExW`.
+pub fn write_utf8_atomic(path: str, content: str) -> bool needs { Win32 } {
+    let tmp = "$path.tmp"
+    let w_tmp = to_wide_nul(tmp)
+    let h = Win32.create_file_w(
+        w_tmp,
+        GENERIC_WRITE,
+        0,
+        0,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        0,
+    )
+    if h == INVALID_HANDLE_VALUE { return false }
+    let bytes = std.bytes.of_str(content)
+    let ok = true
+    let offset: u64 = 0
+    while offset < bytes.len() {
+        let chunk = bytes.view_of()[offset..]
+        let to_write = chunk.len().to_u32()
+        let written: u32 = 0
+        if Win32.write_file(h, chunk, to_write, mut written, 0) == 0 || written == 0 {
+            ok = false
+            break
+        }
+        offset += written.to_u64()
+    }
+    let _ = Win32.close_handle(h)
+    if !ok {
+        let _ = Win32.delete_file_w(w_tmp)
+        return false
+    }
+    let w_dst = to_wide_nul(path)
+    if Win32.move_file_ex_w(w_tmp, w_dst, MOVEFILE_REPLACE_EXISTING) != 0 {
+        return true
+    }
+    let _ = Win32.delete_file_w(w_tmp)
+    false
+}
+
+/// Reads a UTF-8 file up to `max_bytes`. Returns `.None` on missing, empty, oversized or invalid UTF-8.
+pub fn read_utf8_file(path: str, max_bytes: u64) -> Option<str> needs { Win32 } {
+    let h = Win32.create_file_w(
+        to_wide_nul(path),
+        GENERIC_READ,
+        FILE_SHARE_READ,
+        0,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        0,
+    )
+    if h == INVALID_HANDLE_VALUE { return .None }
+    let size: i64 = 0
+    if Win32.get_file_size_ex(h, mut size) == 0 || size <= 0 || size.to_u64() > max_bytes {
+        let _ = Win32.close_handle(h)
+        return .None
+    }
+    let total = size.to_u64()
+    let buf: Vec<u8> = Vec.filled(total, 0u8)
+    let offset: u64 = 0
+    let ok = true
+    while offset < total {
+        let rem = (total - offset).to_u32()
+        let got: u32 = 0
+        if Win32.read_file(h, mut buf.items.slice_mut(offset, total), rem, mut got, 0) == 0 || got == 0 {
+            ok = false
+            break
+        }
+        offset += got.to_u64()
+    }
+    let _ = Win32.close_handle(h)
+    if !ok { return .None }
+    let text = std.text.from_utf8(buf) catch { Malformed { .. } => return .None }
+    .Some(text)
+}
+
+/// Builds a double-NUL-terminated Win32 file-dialog filter string from `(label, pattern)` pairs.
+pub fn build_filter(pairs: [(str, str)]) -> Vec<u16> {
+    let out: Vec<u16> = []
+    for pair in pairs {
+        std.utf16.utf8_to_utf16_into(pair.0, mut out)
+        out.push(0)
+        std.utf16.utf8_to_utf16_into(pair.1, mut out)
+        out.push(0)
+    }
+    out.push(0)
+    out
+}
+
+/// Heap-allocates zeroed memory from the Windows process heap.
+pub fn heap_zalloc(bytes: u64) -> u64 needs { Win32 } {
+    let heap = Win32.get_process_heap()
+    if heap == 0 { return 0 }
+    Win32.heap_alloc(heap, HEAP_ZERO_MEMORY, bytes)
+}
+
+/// Frees memory allocated with `heap_zalloc`.
+pub fn heap_dealloc(ptr: u64) needs { Win32 } {
+    if ptr == 0 { return }
+    let heap = Win32.get_process_heap()
+    if heap != 0 {
+        let _ = Win32.heap_free(heap, 0, ptr)
+    }
+}
+
+/// Copies a NUL-terminated UTF-8 string into a newly heap-allocated UTF-8 buffer (for PostMessageW).
+pub fn heap_alloc_utf8(s: str) -> u64 needs { std.Unsafe, Win32 } {
+    let bytes = std.bytes.of_str(s)
+    let ptr = heap_zalloc(bytes.len() + 1)
+    if ptr == 0 { return 0 }
+    let dst = std.ffi.MutPtr.from_raw<u8>(ptr)
+    for i in 0..bytes.len() {
+        dst.write_at(i, bytes[i])
+    }
+    dst.write_at(bytes.len(), 0)
+    ptr
+}
+
+/// Reads a NUL-terminated UTF-8 buffer allocated by `heap_alloc_utf8` and frees it.
+pub fn heap_take_utf8(ptr: u64, max_bytes: u64) -> Option<str> needs { std.Unsafe, Win32 } {
+    if ptr == 0 { return .None }
+    let src = std.ffi.Ptr.from_raw<u8>(ptr)
+    let out: Vec<u8> = Vec.with_capacity<u8>(128)
+    for i in 0..max_bytes {
+        let b = src.read_at(i)
+        if b == 0 { break }
+        out.push(b)
+    }
+    heap_dealloc(ptr)
+    let text = std.text.from_utf8(out) catch { Malformed { .. } => return .None }
+    .Some(text)
+}
+
+test "Win64 ABI struct sizes match MSVC" {
+    assert std.mem.size_of<Guid>() == 16
+    assert std.mem.size_of<Rect>() == 16
+    assert std.mem.size_of<NppData>() == 24
+    assert std.mem.size_of<ShortcutKey>() == 4
+    assert std.mem.size_of<FuncItem>() == 152
+    assert std.mem.size_of<TbData>() == 72
+    assert std.mem.size_of<SciNotifyHeader>() == 24
+    assert std.mem.size_of<OpenFileNameW>() == 152
+    assert std.mem.size_of<WndClassExW>() == 80
+}
+
+test "path helpers handle Windows separators" {
+    assert parent_dir("C:\\Program Files\\Notepad++\\plugins\\NeroMath\\NeroMath.dll")
+        == "C:\\Program Files\\Notepad++\\plugins\\NeroMath"
+    assert join_path("C:\\NeroMath", "assets") == "C:\\NeroMath\\assets"
+    assert join_path("C:\\NeroMath\\", "assets") == "C:\\NeroMath\\assets"
+}
+
+test "filter builder ends with double NUL" {
+    let f = build_filter([("PDF (*.pdf)", "*.pdf")])
+    assert f.len() >= 2
+    assert f[f.len() - 1] == 0
+    assert f[f.len() - 2] == 0
+}

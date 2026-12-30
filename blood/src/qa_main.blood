@@ -1,0 +1,694 @@
+/// Native QA runner written in pure Blood:
+/// 1. `NativeQaBlood.exe pdf <assets_dir> <out_pdf>` — verifies WebView2 A4 PDF print via Blood COM.
+/// 2. `NativeQaBlood.exe dll <dll_path>` — loads `NeroMath.dll`, checks all 6 Notepad++ exports,
+///    invokes `openPanel`, exercises Scintilla insertion & autosave, and shuts down cleanly.
+namespace neromath.qa
+
+priv const WM_TIMER: u32 = 0x0113
+priv const WM_APP_PRINT: u32 = 0x8000 + 10
+priv const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000
+
+@repr(C)
+@derive(Copy)
+priv struct Msg {
+    hwnd: u64
+    message: u32
+    pad0: u32
+    wparam: u64
+    lparam: i64
+    time: u32
+    pt_x: i32
+    pt_y: i32
+    pad1: u32
+}
+
+priv extern service QaWin32 {
+    fn get_message_w(mut msg: Msg, hwnd: u64, min: u32, max: u32) -> i32 = "GetMessageW";
+    fn translate_message(msg: Msg) -> i32 = "TranslateMessage";
+    fn dispatch_message_w(msg: Msg) -> i64 = "DispatchMessageW";
+    fn post_quit_message(code: i32) = "PostQuitMessage";
+    fn set_timer(hwnd: u64, id: u64, elapse: u32, cb: u64) -> u64 = "SetTimer";
+    fn kill_timer(hwnd: u64, id: u64) -> i32 = "KillTimer";
+    fn destroy_window(hwnd: u64) -> i32 = "DestroyWindow";
+    fn get_module_handle_w(name: u64) -> u64 = "GetModuleHandleW";
+    fn get_full_path_name_w(@ptr path: [u16], size: u32, @ptr mut buf: [u16], file_part: u64) -> u32 = "GetFullPathNameW";
+    fn load_library_w(@ptr path: [u16]) -> u64 = "LoadLibraryW";
+    fn get_proc_address(hmod: u64, name: std.ffi.CStr) -> u64 = "GetProcAddress";
+    fn free_library(hmod: u64) -> i32 = "FreeLibrary";
+}
+
+priv extern service DllCall {
+    @indirect fn call_is_unicode(fp: u64) -> i32;
+    @indirect fn call_get_name(fp: u64) -> u64;
+    @indirect fn call_set_info(fp: u64, move data: neromath.win32.NppData);
+    @indirect fn call_get_funcs_array(fp: u64, mut count: i32) -> u64;
+    @indirect fn call_be_notified(fp: u64, hdr: neromath.win32.SciNotifyHeader);
+    @indirect fn call_message_proc(fp: u64, msg: u32, wp: u64, lp: i64) -> i64;
+    @indirect fn call_void(fp: u64);
+}
+
+priv extern service QaSyms {
+    @c_symbol("neromath_qa_wnd_proc")
+    fn wnd_proc() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>;
+    @c_symbol("neromath_qa_env")
+    fn on_env() -> std.ffi.CFn<fn(u64, i32, u64) -> i32>;
+    @c_symbol("neromath_qa_ctrl")
+    fn on_ctrl() -> std.ffi.CFn<fn(u64, i32, u64) -> i32>;
+    @c_symbol("neromath_qa_nav_done")
+    fn on_nav_done() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
+    @c_symbol("neromath_qa_web_msg")
+    fn on_web_msg() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
+    @c_symbol("neromath_qa_pdf_done")
+    fn on_pdf_done() -> std.ffi.CFn<fn(u64, i32, i32) -> i32>;
+    @c_symbol("neromath_qa_fake_npp_proc")
+    fn fake_npp_proc() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>;
+    @c_symbol("neromath_qa_fake_sci_proc")
+    fn fake_sci_proc() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>;
+}
+
+// ── Shared QA state (anchored per-process) ──────────────────────────────────────────────────
+
+priv const QA_ANCHOR: str = "NEROMATH_QA_ANCHOR"
+
+@repr(C)
+@derive(Copy)
+priv struct QaState {
+    hwnd: u64
+    controller: u64
+    web: u64
+    assets_ptr: u64
+    target_ptr: u64
+    done: u32
+    answer: i32
+    // Fake Notepad++ / Scintilla capture for DLL test
+    dock_registered: u32
+    dock_shown: u32
+    panel_hwnd: u64
+    sci_begin_undo: u32
+    sci_end_undo: u32
+    sci_replaced_ptr: u64
+}
+
+priv fn alloc_wide(s: str) -> u64 needs { std.Unsafe, neromath.win32.Win32 } {
+    let w = neromath.win32.to_wide_nul(s)
+    let p = neromath.win32.heap_zalloc(w.len() * 2)
+    if p != 0 {
+        let dst = std.ffi.MutPtr.from_raw<u16>(p)
+        for i in 0..w.len() { dst.write_at(i, w[i]) }
+    }
+    p
+}
+
+priv fn full_path(p: str) -> str needs { QaWin32 } {
+    let buf: Vec<u16> = Vec.filled(520, 0u16)
+    let n = QaWin32.get_full_path_name_w(neromath.win32.to_wide_nul(p), 520, mut buf, 0)
+    if n == 0 || n >= 520 { return p.clone() }
+    neromath.win32.wide_slice_to_str(buf)
+}
+
+priv fn get_qa_state() -> u64 needs { std.Unsafe, neromath.win32.Win32 } {
+    let pid = neromath.win32.Win32.get_current_process_id().to_u64()
+    let buf: Vec<u16> = Vec.filled(64, 0u16)
+    let n = neromath.win32.Win32.get_environment_variable_w(neromath.win32.to_wide_nul(QA_ANCHOR), mut buf, 64)
+    if n > 0 && n < 64 {
+        if neromath.protocol.parse_anchor(neromath.win32.wide_slice_to_str(buf)) is .Some((p, a)) {
+            if p == pid { return a }
+        }
+    }
+    0
+}
+
+priv fn set_qa_state(ptr: u64) needs { neromath.win32.Win32 } {
+    let pid = neromath.win32.Win32.get_current_process_id().to_u64()
+    let val = neromath.win32.to_wide_nul(neromath.protocol.format_anchor(pid, ptr))
+    let _ = neromath.win32.Win32.set_environment_variable_w(neromath.win32.to_wide_nul(QA_ANCHOR), .Some(val))
+}
+
+priv fn read_qa(p: u64) -> QaState needs { std.Unsafe } {
+    std.ffi.Ptr.from_raw<QaState>(p).read()
+}
+
+priv fn write_qa(p: u64, move s: QaState) needs { std.Unsafe } {
+    std.ffi.MutPtr.from_raw<QaState>(p).write(move s)
+}
+
+// ── Mode 1: Native WebView2 A4 PDF print verification in Blood ──────────────────────────────
+
+@c_fn("neromath_qa_pdf_done")
+pub fn qa_pdf_done(this: u64, hr: i32, ok: i32) -> i32 {
+    provide { std.Unsafe, QaWin32 } {
+        let p = neromath.com.handler_ctx(this)
+        let ans: i32 = if neromath.com.succeeded(hr) && ok != 0 { 0 } else { 1 }
+        if p != 0 {
+            let s = read_qa(p)
+            write_qa(p, QaState { done: 1, answer: ans, ..s })
+        }
+        QaWin32.post_quit_message(ans)
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_qa_web_msg")
+pub fn qa_web_msg(this: u64, _sender: u64, args: u64) -> i32 {
+    if args == 0 { return neromath.com.S_OK }
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+        let p = neromath.com.handler_ctx(this)
+        let msg_ptr: u64 = 0
+        let hr = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(args, 5), args, mut msg_ptr)
+        if neromath.com.succeeded(hr) && msg_ptr != 0 {
+            let msg = neromath.win32.read_wide_ptr(msg_ptr, 128)
+            if msg == "qa-ready" && p != 0 {
+                let s = read_qa(p)
+                let _ = neromath.win32.Win32.post_message_w(s.hwnd, WM_APP_PRINT, 0, 0)
+            }
+            neromath.win32.Win32.co_task_mem_free(msg_ptr)
+        }
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_qa_nav_done")
+pub fn qa_nav_done(_this: u64, sender: u64, _args: u64) -> i32 {
+    if sender == 0 { return neromath.com.S_OK }
+    provide { std.Unsafe, neromath.com.ComCall } {
+        let script = r#"customElements.whenDefined("math-field").then(async()=>{loadProject(JSON.stringify({version:1,title:"Verifica PDF Blood",rows:[{kind:"mixed",pieces:[{kind:"text",value:"Il risultato è "},{kind:"math",value:"\\frac{3}{4}"},{kind:"text",value:" quindi è positivo."}]},{kind:"math",value:"\\lim_{x\\to 0}\\frac{\\sin x}{x}=1"}]}));await document.fonts.ready;window.chrome.webview.postMessage("qa-ready");})"#
+        let _ = neromath.com.ComCall.hr_wstr_u64(
+            neromath.com.vtbl_slot(sender, 29),
+            sender,
+            neromath.win32.to_wide_nul(script),
+            0,
+        )
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_qa_ctrl")
+pub fn qa_ctrl(this: u64, hr: i32, ctrl: u64) -> i32 {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, QaWin32, QaSyms } {
+        let p = neromath.com.handler_ctx(this)
+        if !neromath.com.succeeded(hr) || ctrl == 0 || p == 0 {
+            QaWin32.post_quit_message(1)
+            return neromath.com.S_OK
+        }
+        neromath.com.add_ref(ctrl)
+        let web: u64 = 0
+        let _ = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(ctrl, 25), ctrl, mut web)
+        let s = read_qa(p)
+        write_qa(p, QaState { controller: ctrl, web, ..s })
+
+        let r = neromath.win32.Rect { left: 0, top: 0, right: 1100, bottom: 800 }
+        let _ = neromath.com.ComCall.hr_rect(neromath.com.vtbl_slot(ctrl, 6), ctrl, move r)
+        let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(ctrl, 4), ctrl, 1)
+
+        let mapped = neromath.com.qi(web, neromath.com.IID_WV2_3)
+        if mapped == 0 {
+            QaWin32.post_quit_message(1)
+            return neromath.com.S_OK
+        }
+        let assets = neromath.win32.read_wide_ptr(s.assets_ptr, 520)
+        let hr_map = neromath.com.ComCall.hr_wstr_wstr_i32(
+            neromath.com.vtbl_slot(mapped, 71),
+            mapped,
+            neromath.win32.to_wide_nul("neromath.local"),
+            neromath.win32.to_wide_nul(assets),
+            neromath.com.ACCESS_KIND_DENY_CORS,
+        )
+        neromath.com.release(mapped)
+        if !neromath.com.succeeded(hr_map) {
+            QaWin32.post_quit_message(1)
+            return neromath.com.S_OK
+        }
+
+        let tok: i64 = 0
+        let mh = neromath.com.new_handler(neromath.com.IID_WEB_MESSAGE, QaSyms.on_web_msg().raw(), p)
+        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 34), web, mh, mut tok)
+        neromath.com.release(mh)
+
+        let nh = neromath.com.new_handler(neromath.com.IID_NAV_COMPLETED, QaSyms.on_nav_done().raw(), p)
+        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 15), web, nh, mut tok)
+        neromath.com.release(nh)
+
+        let _ = neromath.com.ComCall.hr_wstr(
+            neromath.com.vtbl_slot(web, 5),
+            web,
+            neromath.win32.to_wide_nul("https://neromath.local/index.html"),
+        )
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_qa_env")
+pub fn qa_env(this: u64, hr: i32, env: u64) -> i32 {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, QaWin32, QaSyms } {
+        let p = neromath.com.handler_ctx(this)
+        if !neromath.com.succeeded(hr) || env == 0 || p == 0 {
+            QaWin32.post_quit_message(1)
+            return neromath.com.S_OK
+        }
+        let s = read_qa(p)
+        let ch = neromath.com.new_handler(neromath.com.IID_CTRL_COMPLETED, QaSyms.on_ctrl().raw(), p)
+        let _ = neromath.com.ComCall.hr_u64_u64(neromath.com.vtbl_slot(env, 3), env, s.hwnd, ch)
+        neromath.com.release(ch)
+        neromath.com.S_OK
+    }
+}
+
+@c_fn("neromath_qa_wnd_proc")
+pub fn qa_wnd_proc(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, QaWin32, QaSyms } {
+        if msg == WM_APP_PRINT {
+            let p = get_qa_state()
+            if p == 0 { QaWin32.post_quit_message(1); return 0 }
+            let s = read_qa(p)
+            let printer = neromath.com.qi(s.web, neromath.com.IID_WV2_7)
+            if printer == 0 { QaWin32.post_quit_message(1); return 0 }
+
+            let wv2_2 = neromath.com.qi(s.web, neromath.com.IID_WV2_2)
+            let settings: u64 = 0
+            if wv2_2 != 0 {
+                let env: u64 = 0
+                let hr_e = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(wv2_2, 67), wv2_2, mut env)
+                neromath.com.release(wv2_2)
+                if neromath.com.succeeded(hr_e) && env != 0 {
+                    let env6 = neromath.com.qi(env, neromath.com.IID_ENV6)
+                    neromath.com.release(env)
+                    if env6 != 0 {
+                        let _ = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(env6, 14), env6, mut settings)
+                        neromath.com.release(env6)
+                    }
+                }
+            }
+            if settings != 0 {
+                let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 8), settings, 210.0 / 25.4)
+                let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 10), settings, 297.0 / 25.4)
+                let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 12), settings, 18.0 / 25.4)
+                let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 14), settings, 18.0 / 25.4)
+                let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 16), settings, 18.0 / 25.4)
+                let _ = neromath.com.ComCall.hr_f64(neromath.com.vtbl_slot(settings, 18), settings, 18.0 / 25.4)
+                let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 20), settings, 0)
+                let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(settings, 24), settings, 0)
+            }
+            let target = neromath.win32.read_wide_ptr(s.target_ptr, 520)
+            let ph = neromath.com.new_handler(neromath.com.IID_PRINT_PDF, QaSyms.on_pdf_done().raw(), p)
+            let hr = neromath.com.ComCall.hr_wstr_u64_u64(
+                neromath.com.vtbl_slot(printer, 80),
+                printer,
+                neromath.win32.to_wide_nul(target),
+                settings,
+                ph,
+            )
+            neromath.com.release(ph)
+            neromath.com.release(settings)
+            neromath.com.release(printer)
+            if !neromath.com.succeeded(hr) { QaWin32.post_quit_message(1) }
+            return 0
+        }
+        if msg == WM_TIMER {
+            QaWin32.post_quit_message(2)
+            return 0
+        }
+        neromath.win32.Win32.def_window_proc_w(hwnd, msg, wp, lp)
+    }
+}
+
+priv fn run_pdf_qa(assets_arg: str, target_arg: str) -> u8
+    needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, QaWin32, QaSyms, std.sys.Stdio }
+    fails { std.sys.IoError }
+{
+    let assets = full_path(assets_arg)
+    let target = full_path(target_arg)
+    let cache = full_path("qa\\native-cache-blood")
+    neromath.win32.ensure_dir(cache)
+
+    let _ = neromath.win32.Win32.co_initialize_ex(0, neromath.win32.COINIT_APARTMENTTHREADED)
+    let hinst = QaWin32.get_module_handle_w(0)
+    let cls_ptr = alloc_wide("NeroMathBloodQaWnd")
+    let wc = neromath.win32.WndClassExW {
+        cb_size: std.mem.size_of<neromath.win32.WndClassExW>().to_u32(),
+        style: 0,
+        lpfn_wnd_proc: QaSyms.wnd_proc().raw(),
+        cb_cls_extra: 0,
+        cb_wnd_extra: 0,
+        h_instance: hinst,
+        h_icon: 0,
+        h_cursor: 0,
+        hbr_background: 0,
+        lpsz_menu_name: 0,
+        lpsz_class_name: cls_ptr,
+        h_icon_sm: 0,
+    }
+    let _ = neromath.win32.Win32.register_class_ex_w(wc)
+    let hwnd = neromath.win32.Win32.create_window_ex_w(
+        0,
+        neromath.win32.to_wide_nul("NeroMathBloodQaWnd"),
+        neromath.win32.to_wide_nul("NeroMath Blood Native QA"),
+        WS_OVERLAPPEDWINDOW,
+        0,
+        0,
+        1200,
+        900,
+        0,
+        0,
+        hinst,
+        0,
+    )
+    let st_ptr = neromath.win32.heap_zalloc(std.mem.size_of<QaState>())
+    write_qa(st_ptr, QaState {
+        hwnd,
+        controller: 0,
+        web: 0,
+        assets_ptr: alloc_wide(assets),
+        target_ptr: alloc_wide(target),
+        done: 0,
+        answer: 1,
+        dock_registered: 0,
+        dock_shown: 0,
+        panel_hwnd: 0,
+        sci_begin_undo: 0,
+        sci_end_undo: 0,
+        sci_replaced_ptr: 0,
+    })
+    set_qa_state(st_ptr)
+    let _ = QaWin32.set_timer(hwnd, 1, 30_000, 0)
+
+    let eh = neromath.com.new_handler(neromath.com.IID_ENV_COMPLETED, QaSyms.on_env().raw(), st_ptr)
+    let hr = neromath.win32.Win32.create_webview2_env(0, neromath.win32.to_wide_nul(cache), 0, eh)
+    neromath.com.release(eh)
+    if !neromath.com.succeeded(hr) {
+        std.sys.Stdio.write_out("ERROR: CreateCoreWebView2EnvironmentWithOptions failed\n")?
+        return 1
+    }
+
+    let m = Msg { hwnd: 0, message: 0, pad0: 0, wparam: 0, lparam: 0, time: 0, pt_x: 0, pt_y: 0, pad1: 0 }
+    while QaWin32.get_message_w(mut m, 0, 0, 0) > 0 {
+        let _ = QaWin32.translate_message(m)
+        let _ = QaWin32.dispatch_message_w(m)
+    }
+
+    let fin = read_qa(st_ptr)
+    if fin.controller != 0 {
+        let _ = neromath.com.ComCall.hr_void(neromath.com.vtbl_slot(fin.controller, 24), fin.controller)
+    }
+    neromath.com.release(fin.web)
+    neromath.com.release(fin.controller)
+    let _ = QaWin32.destroy_window(hwnd)
+    neromath.win32.Win32.co_uninitialize()
+
+    if fin.done == 0 || fin.answer != 0 {
+        std.sys.Stdio.write_out("ERROR: Blood PrintToPdf failed (done=${fin.done}, answer=${fin.answer})\n")?
+        return 1
+    }
+    std.sys.Stdio.write_out("Blood Native PrintToPdf: OK -> $target\n")?
+    0
+}
+
+// ── Mode 2: Live NeroMath.dll Notepad++ ABI & Message Round-Trip QA ─────────────────────────
+
+@c_fn("neromath_qa_fake_npp_proc")
+pub fn fake_npp_proc(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 {
+    provide { std.Unsafe, neromath.win32.Win32 } {
+        let p = get_qa_state()
+        if p != 0 {
+            let s = read_qa(p)
+            if msg == neromath.win32.NPPM_DMMREGASDCKDLG && lp != 0 {
+                let tb = std.ffi.Ptr.from_raw<neromath.win32.TbData>(lp.to_u64()).read()
+                write_qa(p, QaState { dock_registered: 1, panel_hwnd: tb.h_client, ..s })
+                return 1
+            }
+            if msg == neromath.win32.NPPM_DMMSHOW {
+                write_qa(p, QaState { dock_shown: 1, ..s })
+                return 1
+            }
+            if msg == neromath.win32.NPPM_GETCURRENTSCINTILLA && lp != 0 {
+                std.ffi.MutPtr.from_raw<i32>(lp.to_u64()).write(0)
+                return 1
+            }
+            if msg == neromath.win32.NPPM_GETNPPVERSION {
+                return (8i64 << 16) | 85i64
+            }
+        }
+        neromath.win32.Win32.def_window_proc_w(hwnd, msg, wp, lp)
+    }
+}
+
+@c_fn("neromath_qa_fake_sci_proc")
+pub fn fake_sci_proc(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 {
+    provide { std.Unsafe, neromath.win32.Win32 } {
+        let p = get_qa_state()
+        if msg == neromath.win32.SCI_GETREADONLY { return 0 }
+        if msg == neromath.win32.SCI_GETCODEPAGE { return neromath.win32.CP_UTF8.to_i64() }
+        if msg == neromath.win32.SCI_STYLEGETBACK { return 0x001E_1E1Ei64 }
+        if msg == neromath.win32.SCI_STYLEGETFORE { return 0x00D4_D4D4i64 }
+        if p != 0 {
+            let s = read_qa(p)
+            if msg == neromath.win32.SCI_BEGINUNDOACTION {
+                write_qa(p, QaState { sci_begin_undo: s.sci_begin_undo + 1, ..s })
+                return 0
+            }
+            if msg == neromath.win32.SCI_ENDUNDOACTION {
+                write_qa(p, QaState { sci_end_undo: s.sci_end_undo + 1, ..s })
+                return 0
+            }
+            if msg == neromath.win32.SCI_REPLACESEL && lp != 0 {
+                // Copy the inserted UTF-8 text so we can assert on it after the call
+                let src = std.ffi.Ptr.from_raw<u8>(lp.to_u64())
+                let bytes: Vec<u8> = []
+                for i in 0..4096u64 {
+                    let b = src.read_at(i)
+                    if b == 0 { break }
+                    bytes.push(b)
+                }
+                let text = std.text.from_utf8_lossy(bytes)
+                write_qa(p, QaState { sci_replaced_ptr: neromath.win32.heap_alloc_utf8(text), ..s })
+                return 0
+            }
+        }
+        neromath.win32.Win32.def_window_proc_w(hwnd, msg, wp, lp)
+    }
+}
+
+priv fn run_dll_qa(dll_arg: str) -> u8
+    needs { std.Unsafe, neromath.win32.Win32, QaWin32, DllCall, QaSyms, std.sys.Stdio }
+    fails { std.sys.IoError }
+{
+    let dll_path = full_path(dll_arg)
+    let hmod = QaWin32.load_library_w(neromath.win32.to_wide_nul(dll_path))
+    if hmod == 0 {
+        std.sys.Stdio.write_out("ERROR: LoadLibraryW failed for $dll_path\n")?
+        return 1
+    }
+
+    let fp_unicode = QaWin32.get_proc_address(hmod, c"isUnicode")
+    let fp_name = QaWin32.get_proc_address(hmod, c"getName")
+    let fp_set_info = QaWin32.get_proc_address(hmod, c"setInfo")
+    let fp_funcs = QaWin32.get_proc_address(hmod, c"getFuncsArray")
+    let fp_notify = QaWin32.get_proc_address(hmod, c"beNotified")
+    let fp_msg = QaWin32.get_proc_address(hmod, c"messageProc")
+
+    if fp_unicode == 0 || fp_name == 0 || fp_set_info == 0 || fp_funcs == 0 || fp_notify == 0 || fp_msg == 0 {
+        std.sys.Stdio.write_out("ERROR: missing one or more Notepad++ exports\n")?
+        return 1
+    }
+
+    let is_u = DllCall.call_is_unicode(fp_unicode)
+    let name = neromath.win32.read_wide_ptr(DllCall.call_get_name(fp_name), 64)
+    let msg_ret = DllCall.call_message_proc(fp_msg, 0, 0, 0)
+    if is_u != 1 || name != "NeroMath" || msg_ret != 1 {
+        std.sys.Stdio.write_out("ERROR: export mismatch isUnicode=$is_u name=$name messageProc=$msg_ret\n")?
+        return 1
+    }
+
+    let count: i32 = 0
+    let funcs_ptr = DllCall.call_get_funcs_array(fp_funcs, mut count)
+    if count != 2 || funcs_ptr == 0 {
+        std.sys.Stdio.write_out("ERROR: getFuncsArray returned count=$count\n")?
+        return 1
+    }
+    let f0 = std.ffi.Ptr.from_raw<neromath.win32.FuncItem>(funcs_ptr).read_at(0)
+    let f1 = std.ffi.Ptr.from_raw<neromath.win32.FuncItem>(funcs_ptr).read_at(1)
+    if f0.p_func == 0 || f1.p_func == 0 || f0.p_sh_key == 0 {
+        std.sys.Stdio.write_out("ERROR: FuncItem pointers invalid\n")?
+        return 1
+    }
+    let hk = std.ffi.Ptr.from_raw<neromath.win32.ShortcutKey>(f0.p_sh_key).read()
+    if hk.is_ctrl != 1 || hk.is_alt != 1 || hk.is_shift != 0 || hk.key != 'M' {
+        std.sys.Stdio.write_out("ERROR: ShortcutKey mismatch\n")?
+        return 1
+    }
+
+    // Create fake Notepad++ and Scintilla windows
+    let hinst = QaWin32.get_module_handle_w(0)
+    let _ = neromath.win32.Win32.register_class_ex_w(neromath.win32.WndClassExW {
+        cb_size: std.mem.size_of<neromath.win32.WndClassExW>().to_u32(),
+        style: 0,
+        lpfn_wnd_proc: QaSyms.fake_npp_proc().raw(),
+        cb_cls_extra: 0,
+        cb_wnd_extra: 0,
+        h_instance: hinst,
+        h_icon: 0,
+        h_cursor: 0,
+        hbr_background: 0,
+        lpsz_menu_name: 0,
+        lpsz_class_name: alloc_wide("FakeNppHost"),
+        h_icon_sm: 0,
+    })
+    let _ = neromath.win32.Win32.register_class_ex_w(neromath.win32.WndClassExW {
+        cb_size: std.mem.size_of<neromath.win32.WndClassExW>().to_u32(),
+        style: 0,
+        lpfn_wnd_proc: QaSyms.fake_sci_proc().raw(),
+        cb_cls_extra: 0,
+        cb_wnd_extra: 0,
+        h_instance: hinst,
+        h_icon: 0,
+        h_cursor: 0,
+        hbr_background: 0,
+        lpsz_menu_name: 0,
+        lpsz_class_name: alloc_wide("FakeSciHost"),
+        h_icon_sm: 0,
+    })
+    let npp_hwnd = neromath.win32.Win32.create_window_ex_w(
+        0,
+        neromath.win32.to_wide_nul("FakeNppHost"),
+        neromath.win32.to_wide_nul("FakeNpp"),
+        WS_OVERLAPPEDWINDOW,
+        0,
+        0,
+        1200,
+        900,
+        0,
+        0,
+        hinst,
+        0,
+    )
+    let sci_hwnd = neromath.win32.Win32.create_window_ex_w(
+        0,
+        neromath.win32.to_wide_nul("FakeSciHost"),
+        neromath.win32.to_wide_nul("FakeSci"),
+        neromath.win32.WS_CHILD,
+        0,
+        0,
+        400,
+        400,
+        npp_hwnd,
+        0,
+        hinst,
+        0,
+    )
+
+    let st_ptr = neromath.win32.heap_zalloc(std.mem.size_of<QaState>())
+    write_qa(st_ptr, QaState {
+        hwnd: npp_hwnd,
+        controller: 0,
+        web: 0,
+        assets_ptr: 0,
+        target_ptr: 0,
+        done: 0,
+        answer: 0,
+        dock_registered: 0,
+        dock_shown: 0,
+        panel_hwnd: 0,
+        sci_begin_undo: 0,
+        sci_end_undo: 0,
+        sci_replaced_ptr: 0,
+    })
+    set_qa_state(st_ptr)
+
+    // Call setInfo and openPanel!
+    DllCall.call_set_info(fp_set_info, neromath.win32.NppData {
+        npp_handle: npp_hwnd,
+        scintilla_main: sci_hwnd,
+        scintilla_second: sci_hwnd,
+    })
+    DllCall.call_void(f0.p_func)
+
+    let after_open = read_qa(st_ptr)
+    if after_open.dock_registered != 1 || after_open.dock_shown != 1 || after_open.panel_hwnd == 0 {
+        std.sys.Stdio.write_out("ERROR: openPanel did not register/show dock\n")?
+        return 1
+    }
+
+    // Exercise WM_APP_MSG -> Scintilla insertion directly on the Blood DLL panel!
+    let payload_ptr = neromath.win32.heap_alloc_utf8("inline|a^2+b^2=c^2")
+    let _ = neromath.win32.Win32.send_message_w(
+        after_open.panel_hwnd,
+        neromath.win32.WM_APP_MSG,
+        0,
+        payload_ptr.to_i64(),
+    )
+    let after_ins = read_qa(st_ptr)
+    let inserted = neromath.win32.heap_take_utf8(after_ins.sci_replaced_ptr, 4096) ?? ""
+    if after_ins.sci_begin_undo != 1 || after_ins.sci_end_undo != 1 || inserted != "$$a^2+b^2=c^2$$" {
+        std.sys.Stdio.write_out("ERROR: Scintilla insert failed: undo=${after_ins.sci_begin_undo}/${after_ins.sci_end_undo} text='$inserted'\n")?
+        return 1
+    }
+
+    // Exercise autosave & clearautosave directly on the Blood DLL panel!
+    let auto_payload = neromath.win32.heap_alloc_utf8("autosave|{\"version\":2,\"qa\":true}")
+    let _ = neromath.win32.Win32.send_message_w(
+        after_open.panel_hwnd,
+        neromath.win32.WM_APP_MSG,
+        0,
+        auto_payload.to_i64(),
+    )
+    let local_ptr: u64 = 0
+    let _ = neromath.win32.Win32.sh_get_known_folder_path(
+        neromath.win32.FOLDERID_LOCAL_APP_DATA,
+        0,
+        0,
+        mut local_ptr,
+    )
+    let local_dir = neromath.win32.read_wide_ptr(local_ptr, 520)
+    if local_ptr != 0 { neromath.win32.Win32.co_task_mem_free(local_ptr) }
+    let auto_file = neromath.win32.join_path(neromath.win32.join_path(local_dir, "NeroMath"), "autosave.nmath")
+    let auto_text = neromath.win32.read_utf8_file(auto_file, 4096) ?? ""
+    if auto_text != "{\"version\":2,\"qa\":true}" {
+        std.sys.Stdio.write_out("ERROR: autosave file mismatch: '$auto_text'\n")?
+        return 1
+    }
+    let clr_payload = neromath.win32.heap_alloc_utf8("clearautosave|1")
+    let _ = neromath.win32.Win32.send_message_w(
+        after_open.panel_hwnd,
+        neromath.win32.WM_APP_MSG,
+        0,
+        clr_payload.to_i64(),
+    )
+    if neromath.win32.path_exists(auto_file) {
+        std.sys.Stdio.write_out("ERROR: clearautosave did not remove autosave.nmath\n")?
+        return 1
+    }
+
+    // Exercise clean shutdown via beNotified(NPPN_SHUTDOWN)
+    DllCall.call_be_notified(fp_notify, neromath.win32.SciNotifyHeader {
+        hwnd_from: npp_hwnd,
+        id_from: 0,
+        code: neromath.win32.NPPN_SHUTDOWN,
+        pad0: 0,
+    })
+    let _ = QaWin32.destroy_window(npp_hwnd)
+    let _ = QaWin32.free_library(hmod)
+
+    std.sys.Stdio.write_out("Blood NeroMath.dll ABI + Dock + Scintilla + Autosave + Shutdown QA: OK\n")?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let args = std.os.args()
+        if args.len() < 2 {
+            std.sys.Stdio.write_out("usage: NativeQaBlood pdf <assets> <out.pdf> | dll <NeroMath.dll>\n")?
+            return 2
+        }
+        provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, QaWin32, DllCall, QaSyms } {
+            if args[0] == "pdf" && args.len() >= 3 {
+                run_pdf_qa(args[1], args[2])?
+            } else if args[0] == "dll" {
+                run_dll_qa(args[1])?
+            } else {
+                std.sys.Stdio.write_out("unknown mode: ${args[0]}\n")?
+                2
+            }
+        }
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}

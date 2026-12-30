@@ -1,20 +1,36 @@
-# NeroMath 0.5.1 – Windows x64, Notepad++
- 
-Un editor matematico continuo in un foglio A4 incorporato. Scrivi direttamente sulla carta come in un normale editor, premi Invio per un nuovo paragrafo.
-- Clicca o trascina una formula dalla barra nel punto desiderato. Compila i campi con mouse e tastiera; Esc esce dalla formula e torna al testo.
-- Trascina Titolo, Esercizio, Linea, Paragrafo, Formula in linea o Formula centrata. Puoi trascinare una formula già inserita con la maniglia che appare al passaggio del mouse.
-- Grassetto, corsivo, sottolineato, elenchi e annulla/ripristina. 145 simboli e strutture in 8 categorie, oltre alla tastiera MathLive.
-- A4 a zoom 100%, colore bianco/scuro/Notepad++; l'export PDF usa carta bianca, margini 18 mm e formule statiche MathML.
-- Apri/Salva formato .nmath modificabile (versione 2) e compatibilità di lettura col precedente formato 1. Markdown e Inserisci nel file sono operazioni esplicite; il testo superiore di Notepad++ non viene sostituito automaticamente.
-- PDF: confermata produzione A4 nativa WebView2, con formule in linea e centrata, da fixture di prova. Salva il foglio .nmath regolarmente; autosalvataggio non incluso.
-- Su Notepad++ 8.8.5 l'espansione automatica usa una compatibilità mirata e verificata; su altre versioni trascinare il divisore. 
-## Installazione
-Chiudi Notepad++ dopo aver salvato, estrai NeroMath-0.5.1-x64.zip e copia la cartella NeroMath in C:\Program Files\Notepad++\plugins\ (la DLL deve essere in plugins\NeroMath\NeroMath.dll e assets accanto). Apri Plugin > NeroMath > Apri editor matematico. Sostituisci solo un'eventuale cartella NeroMath precedente, senza toccare altri plugin.
-## Build
-C++17/MSVC x64 (Visual Studio Build Tools 2022), Windows SDK, WebView2 SDK 1.0.4402.50, MathLive 0.112.1, ProseMirror e esbuild (versioni bloccate in editor-deps/package-lock.json).
-Esegui restore-v05.ps1 dalla directory del sorgente. Nessun pacchetto globale. I test QA sono qa/word-smoke.cjs per l'editor continuo (npm ci --prefix qa), e qa-native.cmd per WebView2. 
-NeroMath native code GPL-3.0-or-later; librerie terze conservano le proprie licenze. 
-Test reali frontend/EditorView: digitazione continua e inserimento formula al cursore fra due parti di testo, trascinamento reale di formula/titolo/linea, salvataggio/riapertura v2, export Markdown, carta A4 e tema, zero richieste remote osservate nella sessione. Test nativo: PrintToPdf produce PDF A4 con formule e testo, verificato con estrazione e rendering. Non è stato testato ogni simbolo o ogni combinazione di modifica.
+# NeroMath 0.6.0 – Windows x64, Notepad++ (Blood)
 
-## 0.5.1
-Tastiera matematica laterale con scorrimento indipendente: il foglio resta a sinistra. Nelle finestre strette la tastiera si dispone sopra il foglio senza coprirlo.
+Un editor matematico visuale continuo su foglio A4 incorporato in Notepad++, con host nativo scritto in [Blood](https://github.com/anomalyco/blood) (`NeroMath.dll`, zero shim C).
+
+## Funzionalità principali
+
+- **Host nativo in Blood (`blood/src/`)**: esportazioni ABI Notepad++, pannello agganciato, finestre di dialogo Win32, salvataggio atomico su disco e integrazione COM WebView2 senza C/C++.
+- **Foglio A4 continuo multipagina**: guide visive di cambio pagina ogni 297 mm e contatore live di pagine e formule.
+- **Autosalvataggio e ripristino**: salva automaticamente le bozze in `%LOCALAPPDATA%\NeroMath\autosave.nmath` e propone il ripristino o lo scarto alla riapertura.
+- **Interfaccia bilingue (IT / EN)** e **tema scuro completo** (barra, tavolozza, tastiera e foglio coordinati), oltre a carta bianca e tema Notepad++.
+- **145 simboli e modelli** in 8 categorie + tastiera matematica agganciata a lato (o sopra il foglio nelle finestre strette).
+- **Scorciatoie e accessibilità**: `Ctrl+M` (formula in linea), `Ctrl+Shift+M` (formula centrata), `Ctrl+Shift+K` (tastiera), `Ctrl+S` / `Ctrl+O` / `Ctrl+P`, `Ctrl+Shift+E` (esercizio), `Esc` per tornare al testo, navigazione a frecce tra le schede (`role="tablist"`).
+- **Formato `.nmath` v2** (con importazione v1), export Markdown pulito e stampa PDF A4 nativa (margini 18 mm, MathML statico). Nessuna richiesta di rete esterna.
+
+## Installazione
+
+1. Chiudi Notepad++ dopo aver salvato i file aperti.
+2. Copia la cartella `dist-v06\NeroMath` in `C:\Program Files\Notepad++\plugins\` (mantieni `NeroMath.dll` e la cartella `assets` insieme).
+3. Apri **Plugin > NeroMath > Apri editor matematico** (`Ctrl+Alt+M`).
+
+## Build e verifiche
+
+Prerequisiti: Windows x64, Blood `0.0.28`, LLVM/Clang 16+ (`clang.exe`, `lld-link.exe`), Visual Studio Build Tools 2022 + Windows SDK, Node.js, Edge / WebView2 Runtime.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
+npm ci --prefix qa --ignore-scripts
+node qa/word-smoke.cjs
+cmd /c qa-native.cmd
+```
+
+- `build.ps1` esegue `blood check`, `blood lint`, `blood test`, compila `NeroMath.dll` in Blood e impacchetta `dist-v06\NeroMath`.
+- `qa/word-smoke.cjs` verifica scrittura, drag/drop al cursore esatto, autosalvataggio/ripristino, impaginazione multipagina A4, cambio lingua IT/EN, scorciatoie, accessibilità, temi, tastiera e zero richieste remote.
+- `qa-native.cmd` compila ed esegue `NativeQaBlood.exe` (in Blood): carica `NeroMath.dll`, verifica i 6 export Notepad++, registrazione dock, inserimento Scintilla, autosalvataggio e chiusura pulita, poi verifica la stampa PDF A4 nativa via WebView2.
+
+Licenza sorgenti NeroMath: GPL-3.0-or-later.
