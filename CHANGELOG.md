@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Shared worksheet format validation before view replacement: reject malformed, oversized or excessively nested inputs; compatible v1 migration and normalized equation IDs.
+- Search symbols across all categories, and New worksheet with an explicit unsaved-change confirmation.
+- Adversarial import and long Unicode worksheet QA; shared .nmath specification and 1.0 roadmap.
+
 ## 0.7.0 (preview)
 
 - Hardened native WebView2 bridge: bounded typed FIFO replaces raw LPARAM heap pointers; real WebView2 fixture exercises commands and rejects forged Windows message parameters.

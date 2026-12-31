@@ -462,8 +462,17 @@ function setTheme(mode,bg,fg){
   }
 }
 
+function newWorksheet(){
+  if(dirty&&!confirm(lang==="it"?"Nuovo foglio? Le modifiche non salvate saranno scartate. Salva prima per conservarle.":"New worksheet? Unsaved edits will be discarded. Save first to keep them."))return;
+  createView();
+  dirty=false;recoveredDraftName="";
+  clearDraft();
+  report("");
+  view.focus();
+}
 function native(kind){
   try{
+    if(kind==="newproject"){newWorksheet();return;}
     if(!window.chrome?.webview){report(T().needNpp,"error");return;}
     if(kind==="expand"){window.chrome.webview.postMessage("expand|1");return;}
     if(kind==="loadproject"||kind==="pickdraft"){if((dirty||pendingDraft)&&!confirm(T().confirmOpen))return;window.chrome.webview.postMessage(kind+"|1");return;}
@@ -526,7 +535,7 @@ customElements.whenDefined("math-field").then(()=>{
     document.documentElement.lang=lang;
     const t=T();
     const textMap={
-      loadproject:t.loadproject,saveproject:t.saveproject,save:t.save,pdf:t.pdf,sheet:t.sheet,expand:t.expand,
+      newproject:lang==="it"?"Nuovo":"New",loadproject:t.loadproject,saveproject:t.saveproject,save:t.save,pdf:t.pdf,sheet:t.sheet,expand:t.expand,
       "lbl-theme":t.lblTheme,"lbl-zoom":t.lblZoom,"lbl-lang":t.lblLang,
       bullets:t.bullets,numbers:t.numbers,title:t.title,exercise:t.exercise,line:t.line,paragraph:t.paragraph,
       mathinline:t.mathinline,mathblock:t.mathblock,keyboard:t.keyboard,
@@ -610,7 +619,7 @@ customElements.whenDefined("math-field").then(()=>{
 
   keyToggle.addEventListener("click",()=>showKeys(keyPanel.hidden));
   document.getElementById("closekeys").addEventListener("click",()=>showKeys(false));
-  for(const id of ["saveproject","loadproject","pickdraft","save","pdf","sheet","expand"])document.getElementById(id).addEventListener("click",()=>native(id));
+  for(const id of ["newproject","saveproject","loadproject","pickdraft","save","pdf","sheet","expand"])document.getElementById(id).addEventListener("click",()=>native(id));
   document.getElementById("theme").addEventListener("change",e=>{
     storageSet(STORAGE_THEME,e.target.value);
     setTheme(e.target.value);
@@ -646,6 +655,7 @@ customElements.whenDefined("math-field").then(()=>{
     const mod=e.ctrlKey||e.metaKey;
     if(mod&&!e.altKey){
       const k=e.key.toLowerCase();
+      if(k==="n"&&!e.shiftKey){e.preventDefault();native("newproject");return;}
       if(k==="s"&&!e.shiftKey){e.preventDefault();native("saveproject");return;}
       if(k==="o"&&!e.shiftKey){e.preventDefault();native("loadproject");return;}
       if(k==="p"&&!e.shiftKey){e.preventDefault();native("pdf");return;}

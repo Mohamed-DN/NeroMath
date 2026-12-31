@@ -82,6 +82,19 @@ const server=http.createServer((req,res)=>{
     assert.equal(await load(saved),true);
     assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),saved);
     console.log("160 paragraphs / 40 editable equations / Unicode autosave and reload:",Date.now()-start,"ms");
+
+    // New worksheet must preserve dirty content if the user declines.
+    await page.locator(".ProseMirror p").last().click();
+    await page.keyboard.press("Control+End");await page.keyboard.insertText(" dirty");
+    const beforeNew=await page.evaluate(()=>window.NeroMathQA.project());
+    page.once("dialog",d=>d.dismiss());
+    await page.locator("#newproject").click();
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),beforeNew);
+    page.once("dialog",d=>d.accept());
+    await page.locator("#newproject").click();
+    assert.equal(await page.locator(".math-node").count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),{version:2,doc:{type:"doc",content:[{type:"paragraph"}]}});
+    console.log("New worksheet: cancellation preserves dirty document; explicit discard resets it");
     assert.deepEqual(errors,[]);
     assert.deepEqual(remote,[]);
   } finally {await browser.close();server.close();}
