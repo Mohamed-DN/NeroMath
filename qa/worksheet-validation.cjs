@@ -118,7 +118,13 @@ const server=http.createServer((req,res)=>{
     await page.locator("#saveproject").click();
     const saveWire=await page.evaluate(()=>window.__messages.filter(m=>m.startsWith("saveproject|")).at(-1));
     assert.ok(saveWire);
+    // Clicking the toolbar transfers focus out of the editor. Explicitly return
+    // to the worksheet, then prove a real document edit happened before the ack.
+    await page.locator(".ProseMirror p").last().click();
     await page.keyboard.press("Control+End");await page.keyboard.insertText(" later edits");
+    const editedSnapshot=await page.evaluate(()=>window.NeroMathQA.project());
+    assert.notDeepEqual(editedSnapshot,JSON.parse(saveWire.slice("saveproject|".length)));
+    assert.ok((await page.locator(".ProseMirror").textContent()).includes("later edits"));
     await page.evaluate(()=>window.__nativeReply("ok|Foglio modificabile salvato."));
     assert.equal(await page.locator("#document-name").getAttribute("data-dirty"),"true");
     assert.ok((await page.locator(".ProseMirror").textContent()).includes("later edits"));
