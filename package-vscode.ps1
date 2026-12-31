@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Force $assetStage | Out-Null
 Copy-Item -LiteralPath assets/index.html,assets/style.css,assets/editor.bundle.js -Destination $assetStage -Force
 Copy-Item -Recurse -LiteralPath assets/mathlive -Destination $assetStage -Force
 Copy-Item -Recurse -LiteralPath licenses -Destination $stage -Force
-$manifest | ConvertTo-Json -Depth 20 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $stage 'package.json')
+[IO.File]::WriteAllText((Join-Path $stage 'package.json'), ($manifest | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath vscode-extension/bridge.js (Join-Path $stage 'assets/vscode-bridge.js') -Force
 $vsix = Join-Path $dest ("NeroMath-vscode-$version.vsix")
 Push-Location $stage
