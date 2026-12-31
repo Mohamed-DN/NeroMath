@@ -24,7 +24,7 @@ const html=read("index.html")
   .replace(/\s*<script defer src="editor\.bundle\.js"><\/script>/i,"")
   .replace(/<\/body>/i,()=>[
     script(mathlive),
-    script("const MF=window.MathLive?.MathfieldElement||customElements.get('math-field');if(MF){MF.fontsDirectory=null;MF.soundsDirectory=null;MF.keypressSound=null;MF.plonkSound=null;MF.keypressVibration=false;}"),
+    script("const MF=window.MathLive?.MathfieldElement||customElements.get('math-field');if(MF){MF.fontsDirectory=null;MF.soundsDirectory=null;MF.keypressSound=null;MF.plonkSound=null;MF.keypressVibration=false;MF.openUrl=()=>{};}"),
     script(read("web-adapter.js")),
     script(read("editor.bundle.js")),
     "</body>"
@@ -39,6 +39,7 @@ const notices = ["LICENSE","THIRD_PARTY.md","assets/mathlive/LICENSE.txt",...fs.
   .map(name=>"=== "+name+" ===\n"+fs.readFileSync(path.join(root,name),"utf8")).join("\n\n");
 fs.writeFileSync(output,result+"\n<!-- Distribution licenses\n"+notices.replace(/--/g,"- -")+"\n-->\n");
 console.log(output+" ("+fs.statSync(output).size+" bytes)");
+
 
 
 
