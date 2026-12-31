@@ -1,12 +1,21 @@
 # NeroMath
 
-A visual mathematics editor for Notepad++ (Windows x64), with its native plugin host written in [Blood](https://github.com/anomalyco/blood). Write directly on an A4 sheet, insert editable formulas at the cursor with click, drag and drop, or keyboard shortcuts, and export a printable A4 PDF. No LaTeX knowledge required.
+A visual offline mathematics worksheet editor. One shared editor, one portable .nmath file format, three editions:
 
+| Edition | Start here | PDF |
+|---|---|---|
+| **Standalone Windows x64** | Extract the standalone ZIP and double-click NeroMath.exe; no Notepad++ required. Blood native host. | Native WebView2 A4 PDF |
+| **Notepad++ plugin (Windows x64)** | Extract the plugin ZIP into the plugins directory or use the included portable installer. | Native WebView2 A4 PDF |
+| **VS Code desktop extension** | Install the VSIX with Extensions: Install from VSIX..., then run NeroMath: Open New Worksheet. | Export printable A4 HTML, then print to PDF in a desktop browser |
+
+All three contain the same compiled ProseMirror/MathLive editor, stylesheet, fonts and capabilities for continuous writing, editable inline/centered formulas, drag/drop, math search and draft recovery. Native Windows hosts are written in [Blood](https://github.com/anomalyco/blood); VS Code uses a thin JavaScript extension-host adapter. No LaTeX memorization, account, remote math service or subscription.
+
+Download each artifact and SHA256 manifest from [Releases](https://github.com/Mohamed-DN/NeroMath/releases). See [standalone usage](docs/STANDALONE.md), [VS Code usage](vscode-extension/README.md), [file format](docs/WORKSHEET-FORMAT.md) and [product roadmap](docs/PRODUCT-ROADMAP.md).
 ![NeroMath worksheet](docs/images/editor.png)
 
 ## Features
 
-- **Native Blood host (`NeroMath.dll`)**: Notepad++ plugin ABI, docking panel, Win32 file dialogs, atomic saves, and WebView2 COM integration written in Blood (`blood/src/`) with zero C shims.
+- **Native Blood hosts (`NeroMath.dll`)**: Notepad++ plugin ABI, docking panel, Win32 file dialogs, atomic saves, and WebView2 COM integration written in Blood (`blood/src/`) with zero C shims.
 - **Continuous A4 worksheet** with on-screen multipage A4 break guides and live page/formula counters.
 - **Autosave & recovery**: per-session drafts are saved atomically in `%LOCALAPPDATA%\NeroMath\drafts`. Recover the newest inactive session automatically or browse older drafts with the Drafts button. Legacy single-slot files are still readable.
 - **145 mathematical symbols and templates** in eight categories, plus a docked mathematical keypad that stacks above the paper on narrow windows.
@@ -19,7 +28,7 @@ A visual mathematics editor for Notepad++ (Windows x64), with its native plugin 
 
 ![Dark theme](docs/images/dark.png)
 
-## Install
+## Install the Notepad++ plugin
 
 1. Download the Windows x64 ZIP from [Releases](https://github.com/Mohamed-DN/NeroMath/releases) (or build locally with `build.ps1`).
 2. Save your documents and close Notepad++.
@@ -47,7 +56,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 npm ci --prefix qa --ignore-scripts
 node qa/word-smoke.cjs
 node qa/continuous-writing.cjs
+node qa/worksheet-validation.cjs
 cmd /c qa-native.cmd
+.\build-standalone.ps1 -SkipPluginBuild
+node qa/standalone-adapter.cjs
+.\qa\standalone-smoke.ps1
+.\package-vscode.ps1
+node vscode-extension/test/print-smoke.cjs
+.\package-editions.ps1
 ```
 
 `build.ps1` downloads the pinned WebView2 SDK, bundles the ProseMirror/MathLive frontend, runs `blood check`, `blood lint`, and `blood test`, and builds `dist-v06/NeroMath/NeroMath.dll`.
@@ -56,7 +72,7 @@ cmd /c qa-native.cmd
 - `qa-native.cmd` builds `NativeQaBlood.exe` in Blood, loads `NeroMath.dll` dynamically to verify all 6 Notepad++ exports, dock registration, real WebView2-to-Scintilla messages, forged message rejection, isolated large autosave/clear, and clean shutdown, and runs a real WebView2 A4 `PrintToPdf` check (`qa/native-print.pdf`).
 - `qa/word-smoke.cjs` tests typing, inline/block math, drag/drop at an exact caret, autosave/recovery, multipage A4 guides, IT/EN switching, keyboard shortcuts, accessibility, themes, keypad layout, deduplication, and zero remote requests.
 
-To package a tested local build as a ZIP and SHA-256 file, run `.\package.ps1`, or set `-OutputDirectory` to a new directory. No repository write or release upload is performed by this script.
+To package all tested editions, run `.\package-editions.ps1`. It verifies byte-identical editor bundle, CSS and MathLive across the three deliverables, then generates the plugin ZIP, standalone ZIP, VSIX, and SHA-256 manifest. The single-plugin `package.ps1` remains available. No repository write or automatic release upload is performed.
 
 ## Status
 

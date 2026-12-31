@@ -39,6 +39,9 @@ jobs:
         run: .\build-standalone.ps1 -SkipPluginBuild
       - name: Verify standalone shared controls and close recovery
         run: node qa/standalone-adapter.cjs
+      - name: Verify real standalone renderer and shutdown
+        shell: powershell
+        run: .\qa\standalone-smoke.ps1
       - name: Build VS Code extension and run host unit tests
         shell: powershell
         run: .\package-vscode.ps1

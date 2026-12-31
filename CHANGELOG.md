@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased
+## 0.8.0 (preview)
+
+- New portable standalone Windows x64 GUI application, compiled in Blood with the same editor and native file/PDF/recovery host.
+- New desktop VS Code VSIX using the common editor and workspace-scoped draft storage; printable A4 HTML workflow in place of unsupported direct PDF.
+- Verified shared editor bundle, stylesheet and MathLive bytes across all three artifacts.
+- Bound autosave delay during continuous writing; async confirmation for sandboxed webviews; actual standalone window and VS Code desktop tests.
+
 
 - Shared worksheet format validation before view replacement: reject malformed, oversized or excessively nested inputs; compatible v1 migration and normalized equation IDs.
 - Search symbols across all categories, and New worksheet with an explicit unsaved-change confirmation.
