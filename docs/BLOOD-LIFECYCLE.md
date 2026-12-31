@@ -47,3 +47,30 @@ a claim of hot-unload support. Restart Notepad++ to reload NeroMath.
 Removing it is gated on an upstream supported detach contract and
 successful unload tests with pending WebView2 callbacks, not simply on
 calling `Close` on the controller.
+
+### Independent runtime-only confirmation
+
+A second isolated DLL used no Win32 or WebView2 APIs in its Blood code.
+It exported a function that creates a short string, stores and reads it
+through `std.hot`, and drops the handle:
+
+```blood
+namespace unload_probe
+@export("ping") pub fn ping(n: u64) -> u64 {
+    let val = "probe-$n"
+    let raw = std.hot.box_new<str>(val)
+    let len = std.hot.with_box<str,u64>(raw, |s| s.len())
+    let _ = std.hot.try_box_drop<str>(raw)
+    len
+}
+```
+
+A disposable PowerShell/.NET process created a dedicated foreign thread,
+loaded the DLL with `LoadLibraryW`, resolved/called `ping(123456789)`,
+called `FreeLibrary`, and then returned from that thread. The function
+returned 15, and FreeLibrary returned true; the process then failed with
+exit status -1073741819 (0xc0000005). The same sequence with an explicit
+call through the DLL's exported `blood_thread_leave` before FreeLibrary
+also failed with -1073741819. This reproduces the defect independently
+of browser callbacks and confirms that the public thread-leave hook
+alone does not make the DLL unload-safe on this toolchain.
