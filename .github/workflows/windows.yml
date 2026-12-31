@@ -26,6 +26,7 @@ jobs:
         run: |
           node qa/word-smoke.cjs
           node qa/continuous-writing.cjs
+          node qa/worksheet-validation.cjs
       - name: Run native Blood DLL and PDF QA
         shell: cmd
         run: qa-native.cmd

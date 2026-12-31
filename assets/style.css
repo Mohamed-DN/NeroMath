@@ -466,3 +466,11 @@ button[draggable=true]:active{cursor:grabbing}
   #workarea.keys-open{grid-template-rows:minmax(0,40%) minmax(0,1fr)}
   #keypanel{max-height:none}
 }
+
+/* Search remains on the same toolbar row; tabs scroll rather than crowd the paper. */
+.symbol-bar{display:flex;align-items:center;background:var(--bg-bar);border-bottom:1px solid var(--border);min-width:0}
+.symbol-bar nav#tabs{flex:1;min-width:0;border-bottom:0}
+#symbol-search{width:clamp(115px,16vw,190px);flex:none;margin:3px 9px 3px 2px;padding:4px 7px;border:1px solid var(--border-strong);border-radius:5px;background:var(--bg-surface);color:var(--ink);font:12px var(--font-ui)}
+#symbol-search:focus{outline:2px solid var(--accent-border);outline-offset:1px}
+#symbol-search::placeholder,.symbol-empty{color:var(--ink-muted)}
+.symbol-empty{font:12px var(--font-ui)}

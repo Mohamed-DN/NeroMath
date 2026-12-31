@@ -1,3 +1,4 @@
+import {decodeWorksheet} from "./worksheet.js";
 import {serializeMarkdown,renderPrintDocument} from "./export.js";
 import {groups} from "./palette.js";
 import {MathView} from "./math-view.js";
@@ -201,10 +202,7 @@ function clearDraft(){
 function offerRecovery(raw,name=""){
   if(!raw||typeof raw!=="string")return;
   try{
-    const parsed=JSON.parse(raw.replace(/^\uFEFF/,""));
-    if(parsed.version!==2||!parsed.doc)return;
-    const doc=schema.nodeFromJSON(parsed.doc);
-    doc.check();
+    const doc=decodeWorksheet(raw,schema,uid,T());
     if(!hasContent(doc))return;
     pendingDraft=raw;pendingDraftName=name;
     if(recoveryText)recoveryText.textContent=T().recoveryText;
@@ -374,12 +372,24 @@ function button(caption,title,fn,spec=null){
 
 function tipOf(item){return lang==="en"&&item[3]?item[3]:item[2];}
 
+const searchBox=document.getElementById("symbol-search");
+const normalizeSearch=value=>value.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
+function symbolMatches(){
+  const q=normalizeSearch(searchBox?.value.trim()||"");
+  if(!q)return groups[category];
+  const terms=q.split(/\s+/);
+  return Object.values(groups).flat().filter(item=>{
+    const names=normalizeSearch(item.join(" "));
+    return terms.every(term=>names.includes(term));
+  });
+}
+function clearSymbolSearch(){if(searchBox)searchBox.value="";}
 function renderPalette(){
   const keys=Object.keys(groups);
   const tabsEl=document.getElementById("tabs");
   tabsEl.replaceChildren(...keys.map((k,idx)=>{
     const label=T().tabs[k]||k;
-    const b=button(label,label,()=>{category=k;renderPalette();});
+    const b=button(label,label,()=>{category=k;clearSymbolSearch();renderPalette();});
     b.setAttribute("role","tab");
     const selected=k===category;
     b.setAttribute("aria-selected",String(selected));
@@ -392,14 +402,17 @@ function renderPalette(){
       else if(e.key==="End")next=keys.length-1;
       if(next>=0){
         e.preventDefault();
-        category=keys[next];
+        category=keys[next];clearSymbolSearch();
         renderPalette();
         tabsEl.children[next]?.focus();
       }
     });
     return b;
   }));
-  document.getElementById("palette").replaceChildren(...groups[category].map(item=>{
+  if(searchBox){const label=lang==="it"?"Cerca simbolo":"Find symbol";searchBox.placeholder=label;searchBox.setAttribute("aria-label",label);}
+  const matches=symbolMatches();
+  const palette=document.getElementById("palette");
+  palette.replaceChildren(...matches.map(item=>{
     const [label,latex]=item,tip=tipOf(item),spec={kind:"symbol",latex};
     const b=button(label,tip,()=>insertTool(spec),spec);
     if(label==="frac"){
@@ -409,50 +422,33 @@ function renderPalette(){
     }
     return b;
   }));
+  if(!matches.length){const empty=document.createElement("span");empty.className="symbol-empty";empty.setAttribute("role","status");empty.textContent=lang==="it"?"Nessun simbolo trovato":"No matching symbols";palette.append(empty);}
 }
+
+searchBox?.addEventListener("input",renderPalette);
+searchBox?.addEventListener("keydown",event=>{
+  if(event.key==="Escape"){event.preventDefault();event.stopPropagation();clearSymbolSearch();renderPalette();view?.focus();}
+  if(event.key==="Enter"&&!event.isComposing){
+    event.preventDefault();event.stopPropagation();
+    const first=symbolMatches()[0];if(first)insertTool({kind:"symbol",latex:first[1]});
+  }
+});
 
 function run(cmd){activeMath=null;if(cmd(view.state,view.dispatch,view))view.focus();}
 
 function markdown(){return serializeMarkdown(view.state.doc,T().incompleteErr);}
 
 function project(){return {version:2,doc:view.state.doc.toJSON()};}
-function oldInline(pieces){return pieces.map(p=>p.kind==="math"?schema.nodes.math_inline.create({id:uid(),latex:safeLatex(p.value)}):p.value?schema.text(String(p.value)):null).filter(Boolean);}
-
 function importProject(raw,silent=false){
   try{
-    const data=JSON.parse(raw.replace(/^\uFEFF/,""));
-    let doc;
-    if(data.version===2){doc=schema.nodeFromJSON(data.doc);doc.check();}
-    else if(data.version===1&&Array.isArray(data.rows)){
-      const blocks=[];
-      if(data.title)blocks.push(schema.nodes.heading.create({level:1},schema.text(String(data.title))));
-      for(const r of data.rows){
-        if(r.kind==="math")blocks.push(schema.nodes.math_block.create({id:uid(),latex:safeLatex(r.value)}));
-        else if(r.kind==="mixed")blocks.push(schema.nodes.paragraph.create(null,oldInline(r.pieces||[])));
-        else if(r.kind==="section")blocks.push(schema.nodes.heading.create({level:2},r.value?schema.text(String(r.value)):null));
-        else blocks.push(schema.nodes.paragraph.create(null,r.value?schema.text(String(r.value)):null));
-      }
-      doc=schema.nodes.doc.create(null,blocks.length?blocks:[schema.nodes.paragraph.create()]);
-    }else throw new Error(T().invalidFmt);
-    let count=0;
-    doc.descendants(n=>{count++;if(n.type.name.startsWith("math_")&&(typeof n.attrs.id!=="string"||!n.attrs.id||typeof n.attrs.latex!=="string"||n.attrs.latex.length>16000))throw new Error(T().invalidFormula);});
-    if(count>50000)throw new Error(T().tooLarge);
+    const doc=decodeWorksheet(raw,schema,uid,T());
     createView(doc);
-    // Deduplicate any repeated math IDs inside imported JSON
-    const seen=new Set();let fixTr=null;
-    view.state.doc.descendants((n,pos)=>{
-      if(!n.type.name.startsWith("math_"))return;
-      if(seen.has(n.attrs.id)){if(!fixTr)fixTr=view.state.tr;const f=uid();seen.add(f);fixTr.setNodeMarkup(pos,null,{...n.attrs,id:f});}
-      else seen.add(n.attrs.id);
-    });
-    if(fixTr)view.updateState(view.state.apply(fixTr));
     dirty=false;
     if(!silent)report(T().opened,"success");
     preparePrint();
     return true;
   }catch(e){report(e.message,"error");return false;}
 }
-
 function preparePrint(){if(view)renderPrintDocument(view,document.getElementById("printDocument"));}
 
 function setTheme(mode,bg,fg){

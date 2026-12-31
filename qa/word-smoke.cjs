@@ -9,6 +9,15 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://127.0
  await page.addInitScript(()=>{window.__messages=[];const listeners=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:s=>window.__messages.push(s),addEventListener:(name,fn)=>listeners.push(fn)};window.__nativeReply=s=>listeners.forEach(fn=>fn({data:s}));});
  await page.goto("http://127.0.0.1:"+server.address().port+"/index.html");await page.waitForSelector(".ProseMirror");
  assert.equal(await page.locator("#tabs button").count(),8);
+ await page.locator("#symbol-search").fill("integrale definito");
+ assert.equal(await page.locator("#palette button").count(),1);
+ assert.equal(await page.locator("#palette button").first().getAttribute("aria-label"),"Integrale definito");
+ await page.locator("#symbol-search").fill("unlikely-no-match-123");
+ assert.equal(await page.locator("#palette button").count(),0);
+ assert.ok(await page.locator(".symbol-empty").isVisible());
+ await page.locator("#symbol-search").press("Escape");
+ assert.equal(await page.locator("#symbol-search").inputValue(),"");
+ assert.ok((await page.locator("#palette button").count())>5);
  assert.equal((await page.locator("#feedback").textContent()).trim(),"","blank worksheet should not show helper text");
  await page.locator(".ProseMirror").click({position:{x:10,y:15}});await page.keyboard.type("Il risultato è ");
  await page.getByRole("button",{name:"Frazione",exact:true}).click();
