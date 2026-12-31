@@ -18,6 +18,8 @@ pub struct HostState {
     pub closing: u32
     pub initializing: u32
     pub co_init: u32
+    pub pending_queue: u64
+    pub dispatching: u32
     pub nav_token: i64
     pub popup_token: i64
     pub message_token: i64
@@ -177,6 +179,8 @@ pub fn get_or_init_state() -> u64 needs { std.Unsafe, neromath.win32.Win32, Host
         closing: 0,
         initializing: 0,
         co_init: 0,
+        pending_queue: std.hot.box_new<neromath.pending.Queue>(neromath.pending.new()),
+        dispatching: 0,
         nav_token: 0,
         popup_token: 0,
         message_token: 0,
@@ -748,11 +752,16 @@ pub fn on_web_message(this: u64, _sender: u64, args: u64) -> i32 {
             if neromath.com.succeeded(hr_txt) && txt_ptr != 0 {
                 if neromath.win32.read_wide_bounded(txt_ptr, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(text) {
                     if text.len() <= neromath.protocol.MAX_MESSAGE_BYTES {
-                        let copy_ptr = neromath.win32.heap_alloc_utf8(text)
-                        if copy_ptr != 0 {
-                            if neromath.win32.Win32.post_message_w(st.panel, neromath.win32.WM_APP_MSG, 0, copy_ptr.to_i64()) == 0 {
-                                neromath.win32.heap_dealloc(copy_ptr)
-                            }
+                        let queued = std.hot.try_with_box_mut<neromath.pending.Queue, bool>(
+                            st.pending_queue, |mut q| neromath.pending.enqueue(mut q, text.clone()),
+                        ) ?? false
+                        if !queued {
+                            reply_web(st_ptr, "error|Coda messaggi piena.")
+                        } else if neromath.win32.Win32.post_message_w(st.panel, neromath.win32.WM_APP_MSG, 0, 0) == 0 {
+                            let _ = std.hot.try_with_box_mut<neromath.pending.Queue, ()>(
+                                st.pending_queue, |mut q| neromath.pending.cancel_last(mut q),
+                            )
+                            reply_web(st_ptr, "error|Invio messaggio non riuscito.")
                         }
                     } else { reply_web(st_ptr, "error|Messaggio troppo grande.") }
                 } else { reply_web(st_ptr, "error|Messaggio troppo grande.") }
@@ -986,9 +995,23 @@ pub fn panel_wnd_proc(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 {
     provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
         let st_ptr = get_or_init_state()
         if msg == neromath.win32.WM_APP_MSG {
-            if neromath.win32.heap_take_utf8(lp.to_u64(), neromath.protocol.MAX_MESSAGE_BYTES) is .Some(text) {
-                if st_ptr != 0 && read_state(st_ptr).closing == 0 {
-                    handle_web_message(st_ptr, text)
+            // Any process at the same integrity level can post a window message.
+            // Nonzero parameters are never interpreted as addresses or tokens.
+            if wp != 0 || lp != 0 || st_ptr == 0 { return 0 }
+            let st = read_state(st_ptr)
+            if st.closing != 0 || st.panel != hwnd || st.dispatching != 0 { return 0 }
+            let next = std.hot.try_with_box_mut<neromath.pending.Queue, Option<str>>(
+                st.pending_queue, |mut q| neromath.pending.take(mut q),
+            ) ?? .None
+            if next is .Some(text) {
+                write_state(st_ptr, HostState { dispatching: 1, ..st })
+                handle_web_message(st_ptr, text)
+                let done = read_state(st_ptr)
+                write_state(st_ptr, HostState { dispatching: 0, ..done })
+                if done.closing == 0 && (std.hot.try_with_box<neromath.pending.Queue, bool>(
+                    done.pending_queue, |q| neromath.pending.waiting(q),
+                ) ?? false) {
+                    let _ = neromath.win32.Win32.post_message_w(hwnd, neromath.win32.WM_APP_MSG, 0, 0)
                 }
             }
             return 0
@@ -1168,7 +1191,8 @@ pub fn exp_be_notified(e: Option<std.ffi.Ptr<neromath.win32.SciNotifyHeader>>) {
             if st_ptr == 0 { return }
             let st = read_state(st_ptr)
             if st.closing != 0 { return }
-            write_state(st_ptr, HostState { closing: 1, co_init: 0, ..st })
+            write_state(st_ptr, HostState { closing: 1, co_init: 0, pending_queue: 0, ..st })
+            let _ = std.hot.try_box_drop<neromath.pending.Queue>(st.pending_queue)
             close_webview(st_ptr)
             if st.co_init != 0 {
                 neromath.win32.Win32.co_uninitialize()

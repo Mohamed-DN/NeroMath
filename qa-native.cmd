@@ -9,7 +9,14 @@ if errorlevel 1 (
   exit /b 1
 )
 popd
-qa\NativeQaBlood.exe dll dist-v06\NeroMath\NeroMath.dll
+rem Disposable native test assets; never overwrite the real plugin or its user data.
+set "fixture=qa\bridge-host-%RANDOM%-%RANDOM%"
+if exist "%fixture%" exit /b 1
+mkdir "%fixture%\assets" || exit /b 1
+copy /y "dist-v06\NeroMath\NeroMath.dll" "%fixture%\NeroMath.dll" >nul || exit /b 1
+copy /y "qa\bridge-fixture\index.html" "%fixture%\assets\index.html" >nul || exit /b 1
+copy /y "qa\bridge-fixture\bridge.js" "%fixture%\assets\bridge.js" >nul || exit /b 1
+qa\NativeQaBlood.exe dll "%fixture%\NeroMath.dll"
 if errorlevel 1 exit /b 1
 qa\NativeQaBlood.exe pdf assets qa\native-print.pdf
 exit /b %errorlevel%

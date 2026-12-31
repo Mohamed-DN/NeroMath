@@ -1,0 +1,59 @@
+/// Bounded, DLL-owned FIFO. Window messages never carry data or pointers.
+/// Only the origin-checked WebView2 callback can populate this queue.
+namespace neromath.pending
+
+pub const MAX_PENDING_MESSAGES: u64 = 32
+pub const MAX_PENDING_BYTES: u64 = 33_554_432
+
+pub struct Queue {
+    priv items: std.VecDeque<str>
+    priv bytes: u64
+}
+
+pub fn new() -> Queue {
+    Queue { items: std.VecDeque.new<str>(), bytes: 0 }
+}
+
+pub fn enqueue(mut q: Queue, move text: str) -> bool {
+    let count = q.items.len()
+    let size = text.len()
+    if count >= MAX_PENDING_MESSAGES
+        || size > neromath.protocol.MAX_MESSAGE_BYTES
+        || size > MAX_PENDING_BYTES - q.bytes { return false }
+    q.items.push_back(move text)
+    q.bytes += size
+    true
+}
+
+pub fn take(mut q: Queue) -> Option<str> {
+    let next = q.items.pop_front()
+    if next is .Some(text) { q.bytes -= text.len() }
+    next
+}
+
+/// Roll back the most recently queued item if PostMessageW failed.
+pub fn cancel_last(mut q: Queue) {
+    if q.items.pop_back() is .Some(text) { q.bytes -= text.len() }
+}
+
+pub fn waiting(q: Queue) -> bool { !q.items.is_empty() }
+
+test "native pending queue preserves FIFO order and handles empty/rollback" {
+    let q = new()
+    assert take(mut q).is_none()
+    assert enqueue(mut q, "first")
+    assert enqueue(mut q, "second")
+    assert enqueue(mut q, "cancel")
+    cancel_last(mut q)
+    assert take(mut q) == .Some("first")
+    assert take(mut q) == .Some("second")
+    assert !waiting(q)
+}
+
+test "native pending queue enforces message count cap" {
+    let q = new()
+    for _i in 0..MAX_PENDING_MESSAGES { assert enqueue(mut q, "x") }
+    assert !enqueue(mut q, "too much")
+    assert take(mut q) == .Some("x")
+    assert enqueue(mut q, "new")
+}
