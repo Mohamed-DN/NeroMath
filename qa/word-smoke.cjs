@@ -72,6 +72,23 @@ console.log("DRAG FORMULA AT EXACT TEXT CARET: OK");
  await page.locator("#recovery-discard").click();
  assert.ok((await page.evaluate(()=>window.__messages.includes("clearautosave|1"))),"discard must clear autosave");
  console.log("AUTOSAVE & RECOVERY: OK");
+ // A malformed file must not delete the live worksheet or its recovery copy.
+ await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Keep this draft"}]}]}})));
+ await page.locator(".ProseMirror").click();await page.keyboard.press("End");await page.keyboard.type("!");
+ await page.evaluate(()=>window.NeroMathQA.runAutosave());
+ await page.evaluate(()=>window.__messages.length=0);
+ const snapshot=await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2"));
+ assert.ok(snapshot.includes("Keep this draft"));
+ await page.evaluate(()=>window.__nativeReply("load|{invalid-json"));
+ assert.equal(await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2")),snapshot);
+ assert.ok((await page.locator(".ProseMirror").textContent()).includes("Keep this draft"));
+ assert.ok(!(await page.evaluate(()=>window.__messages.includes("clearautosave|1"))));
+ // A successful open, in contrast, clears the previous recovery slot.
+ await page.evaluate(()=>window.__nativeReply("load|"+JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"New valid file"}]}]}})));
+ assert.equal(await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2")),null);
+ assert.ok(await page.evaluate(()=>window.__messages.includes("clearautosave|1")));
+ assert.ok((await page.locator(".ProseMirror").textContent()).includes("New valid file"));
+ console.log("INVALID OPEN PRESERVES DRAFT / VALID OPEN CLEARS DRAFT: OK");
 
  // 2. Multipage A4 on-screen pagination
  const manyParagraphs=Array.from({length:65},(_,i)=>({type:"paragraph",content:[{type:"text",text:"Riga "+(i+1)+" di verifica impaginazione A4 multipagina."}]}));
@@ -79,6 +96,9 @@ console.log("DRAG FORMULA AT EXACT TEXT CARET: OK");
  await page.evaluate(()=>window.NeroMathQA.refreshPagination());
  assert.ok((await page.locator(".a4-page-break").count())>=1,"multipage document must render A4 page break guides");
  assert.match(await page.locator("#pages").textContent(),/[2-9]\s+pag\./);
+ await page.evaluate(()=>window.NeroMathQA.preparePrint());
+ await page.pdf({path:path.join(__dirname,"multipage.pdf"),preferCSSPageSize:true,printBackground:false});
+ assert.ok(fs.statSync(path.join(__dirname,"multipage.pdf")).size>1000);
  console.log("MULTIPAGE A4 PAGINATION: OK");
 
  // 3. Bilingual IT / EN UI

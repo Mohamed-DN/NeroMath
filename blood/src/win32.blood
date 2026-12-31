@@ -396,7 +396,8 @@ pub fn path_exists(path: str) -> bool needs { Win32 } {
 
 /// Writes UTF-8 bytes atomically via a `.tmp` sibling and `MoveFileExW`.
 pub fn write_utf8_atomic(path: str, content: str) -> bool needs { Win32 } {
-    let tmp = "$path.tmp"
+    let pid = Win32.get_current_process_id()
+    let tmp = "$path.$pid.tmp"
     let w_tmp = to_wide_nul(tmp)
     let h = Win32.create_file_w(
         w_tmp,

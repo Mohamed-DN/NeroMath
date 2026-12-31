@@ -358,6 +358,8 @@ priv fn write_autosave(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win3
     neromath.win32.ensure_dir(neromath.win32.parent_dir(path))
     if neromath.win32.write_utf8_atomic(path, text) {
         reply_web(st_ptr, "autosaved|1")
+    } else {
+        reply_web(st_ptr, "error|Autosalvataggio non riuscito.")
     }
 }
 
@@ -801,7 +803,22 @@ priv fn open_browser(st_ptr: u64)
     let local_dir = neromath.win32.read_wide_ptr(local_ptr, 520)
     neromath.win32.Win32.co_task_mem_free(local_ptr)
 
-    let app_dir = neromath.win32.join_path(local_dir, "NeroMath")
+    // Optional process-local data directory for portable installations and isolated QA.
+    let override_buf: Vec<u16> = Vec.filled(520, 0u16)
+    let override_len = neromath.win32.Win32.get_environment_variable_w(
+        neromath.win32.to_wide_nul("NEROMATH_DATA_DIR"), mut override_buf, 520,
+    )
+    if override_len >= 520 {
+        let cur = read_state(st_ptr)
+        write_state(st_ptr, HostState { initializing: 0, ..cur })
+        show_error(st_ptr, "NEROMATH_DATA_DIR troppo lunga.")
+        return
+    }
+    let app_dir = if override_len > 0 {
+        neromath.win32.wide_slice_to_str(override_buf)
+    } else {
+        neromath.win32.join_path(local_dir, "NeroMath")
+    }
     let cache = neromath.win32.join_path(app_dir, "WebView2")
     let autosave = neromath.win32.join_path(app_dir, "autosave.nmath")
     neromath.win32.ensure_dir(cache)

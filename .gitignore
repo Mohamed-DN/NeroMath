@@ -17,3 +17,5 @@ qa/*.png
 *.tgz
 *.user
 .env
+
+qa/native-data*/

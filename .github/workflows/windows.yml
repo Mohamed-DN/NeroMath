@@ -15,8 +15,8 @@ jobs:
       - name: Install Blood 0.0.28
         shell: pwsh
         run: |
-          Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1 -OutFile install-blood.ps1
-          pwsh -File install-blood.ps1 -Version 0.0.28
+          Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/anomalyco/blood/c3b7430d145ebedb7248e0b92a86780d14c8c211/tools/install/install.ps1 -OutFile install-blood.ps1
+          pwsh -File install-blood.ps1 -Version 0.0.28 -ExpectedSha256 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b
       - name: Build Blood DLL, run Blood tests and bundle editor
         shell: powershell
         run: .\build.ps1

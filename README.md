@@ -49,6 +49,8 @@ cmd /c qa-native.cmd
 
 ## Status
 
+For isolated or portable use, set the process-local NEROMATH_DATA_DIR to an absolute writable directory; the native QA harness does this automatically so it cannot overwrite the normal recovery slot. The default autosave is a single shared slot; avoid simultaneous edits in separate Notepad++ instances unless isolated.
+
 Preview build, not production-certified. Blood on Windows is experimental (`0.x`). Native DLL ABI, autosave, WebView2 PDF printing, and all editor QA suites were verified locally on Windows x64.
 
 ## License

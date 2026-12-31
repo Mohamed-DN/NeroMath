@@ -13763,7 +13763,8 @@
         "Foglio espanso.": "Panel expanded.",
         "Trascina verso l'alto il divisore del pannello.": "Drag the panel splitter upward.",
         "Inserito nel documento. Ctrl+Z per annullare.": "Inserted into document. Press Ctrl+Z to undo.",
-        "Documento non modificabile.": "Document is read-only."
+        "Documento non modificabile.": "Document is read-only.",
+        "Autosalvataggio non riuscito.": "Autosave failed."
       }
     }
   };
@@ -13775,6 +13776,7 @@
   var STORAGE_THEME = "neromath.theme";
   var STORAGE_ZOOM = "neromath.zoom";
   var A4_HEIGHT_PX = 297 * 96 / 25.4;
+  var MAX_HOST_BYTES = 1048576;
   var mathSpec = (inline) => ({
     inline,
     group: inline ? "inline" : "block",
@@ -13880,27 +13882,43 @@
     counter.textContent = T().formulas(formulas);
     refreshPagination();
   }
+  function sendHost(kind, payload) {
+    const message = kind + "|" + payload;
+    if (new TextEncoder().encode(message).length > MAX_HOST_BYTES) {
+      report(lang === "it" ? "Documento troppo grande per il salvataggio (limite 1 MiB)." : "Document exceeds the 1 MiB save limit.", "error");
+      return false;
+    }
+    window.chrome.webview.postMessage(message);
+    return true;
+  }
   function scheduleAutosave() {
     if (autosaveTimer) clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(runAutosave, 1200);
   }
   function runAutosave() {
     autosaveTimer = null;
-    if (!view || !dirty) return;
+    if (!view || !dirty || pendingDraft) return;
     if (!hasContent(view.state.doc)) {
       clearDraft();
       return;
     }
     const payload = JSON.stringify(project());
-    if (payload.length > 1e6) return;
+    if (new TextEncoder().encode(payload).length > MAX_HOST_BYTES) {
+      report(lang === "it" ? "Bozza troppo grande (limite 1 MiB)." : "Draft too large for autosave.", "error");
+      return;
+    }
     storageSet(STORAGE_DRAFT, payload);
     if (window.chrome?.webview) {
-      window.chrome.webview.postMessage("autosave|" + payload);
+      sendHost("autosave", payload);
     } else if (autosaveEl) {
       autosaveEl.textContent = T().draftSaved;
     }
   }
   function clearDraft() {
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
     pendingDraft = null;
     storageDel(STORAGE_DRAFT);
     if (recoveryBanner) recoveryBanner.hidden = true;
@@ -14359,7 +14377,7 @@
       let count = 0;
       doc3.descendants((n) => {
         count++;
-        if (n.type.name.startsWith("math_") && (!n.attrs.id || n.attrs.latex.length > 16e3)) throw new Error(T().invalidFormula);
+        if (n.type.name.startsWith("math_") && (typeof n.attrs.id !== "string" || !n.attrs.id || typeof n.attrs.latex !== "string" || n.attrs.latex.length > 16e3)) throw new Error(T().invalidFormula);
       });
       if (count > 1e4) throw new Error(T().tooLarge);
       createView(doc3);
@@ -14378,8 +14396,10 @@
       dirty = false;
       if (!silent) report(T().opened, "success");
       preparePrint();
+      return true;
     } catch (e) {
       report(e.message, "error");
+      return false;
     }
   }
   var allowedMath = /* @__PURE__ */ new Set(["math", "mrow", "mi", "mn", "mo", "mtext", "mspace", "mfrac", "msqrt", "mroot", "msup", "msub", "msubsup", "mover", "munder", "munderover", "mtable", "mtr", "mtd", "mfenced", "menclose", "mstyle", "mpadded", "mphantom", "mmultiscripts", "mprescripts", "none", "semantics", "merror"]);
@@ -14456,12 +14476,13 @@
         return;
       }
       if (kind === "loadproject") {
-        if (dirty && !confirm(T().confirmOpen)) return;
+        if ((dirty || pendingDraft) && !confirm(T().confirmOpen)) return;
         window.chrome.webview.postMessage("loadproject|1");
         return;
       }
       if (kind === "saveproject") {
-        window.chrome.webview.postMessage("saveproject|" + JSON.stringify(project()));
+        if (pendingDraft && !confirm(T().confirmOpen)) return;
+        sendHost("saveproject", JSON.stringify(project()));
         return;
       }
       const text = markdown();
@@ -14471,7 +14492,7 @@
       }
       if (kind === "pdf") preparePrint();
       window.mathVirtualKeyboard?.hide();
-      window.chrome.webview.postMessage(kind + "|" + (kind === "pdf" ? "1" : text));
+      sendHost(kind, kind === "pdf" ? "1" : text);
     } catch (e) {
       report(e.message, "error");
     }
@@ -14659,15 +14680,18 @@
     document.getElementById("lang").addEventListener("change", (e) => applyLang(e.target.value));
     document.getElementById("recovery-restore")?.addEventListener("click", () => {
       if (!pendingDraft) return;
+      if (dirty && !confirm(T().confirmOpen)) return;
       const raw = pendingDraft;
+      if (!importProject(raw, true)) return;
       pendingDraft = null;
       if (recoveryBanner) recoveryBanner.hidden = true;
-      importProject(raw, true);
       dirty = true;
+      scheduleAutosave();
       report(T().draftRestored, "success");
     });
     document.getElementById("recovery-discard")?.addEventListener("click", () => {
       clearDraft();
+      if (dirty) scheduleAutosave();
       report(T().draftDiscarded);
     });
     document.addEventListener("keydown", (e) => {
@@ -14719,8 +14743,7 @@
       window.chrome.webview.addEventListener("message", (e) => {
         const text = String(e.data), i2 = text.indexOf("|"), state = text.slice(0, i2), msg = text.slice(i2 + 1);
         if (state === "load") {
-          clearDraft();
-          importProject(msg);
+          if (importProject(msg)) clearDraft();
           return;
         }
         if (state === "restore") {
@@ -14754,6 +14777,7 @@
       if (local) offerRecovery(local);
     }
     window.addEventListener("resize", refreshPagination);
+    window.addEventListener("pagehide", runAutosave);
     window.NeroMathQA = { project, markdown, preparePrint, importProject, runAutosave, clearDraft, applyLang, refreshPagination };
   }).catch((e) => report(T().startErr + e.message, "error"));
 })();

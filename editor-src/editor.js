@@ -88,14 +88,15 @@ const i18n={
       "Foglio espanso.":"Panel expanded.",
       "Trascina verso l'alto il divisore del pannello.":"Drag the panel splitter upward.",
       "Inserito nel documento. Ctrl+Z per annullare.":"Inserted into document. Press Ctrl+Z to undo.",
-      "Documento non modificabile.":"Document is read-only."
+      "Documento non modificabile.":"Document is read-only.",
+      "Autosalvataggio non riuscito.":"Autosave failed."
     }
   }
 };
 
 const ns="http://www.w3.org/1998/Math/MathML",mime="application/x-neromath-tool",moveMime="application/x-neromath-move";
 const STORAGE_DRAFT="neromath.autosave.v2",STORAGE_LANG="neromath.lang",STORAGE_THEME="neromath.theme",STORAGE_ZOOM="neromath.zoom";
-const A4_HEIGHT_PX=297*96/25.4;
+const A4_HEIGHT_PX=297*96/25.4, MAX_HOST_BYTES=1048576;
 
 const mathSpec=inline=>({
   inline,group:inline?"inline":"block",atom:true,selectable:true,draggable:true,
@@ -161,6 +162,15 @@ function refreshCount(){
   refreshPagination();
 }
 
+function sendHost(kind,payload){
+  const message=kind+"|"+payload;
+  if(new TextEncoder().encode(message).length>MAX_HOST_BYTES){
+    report(lang==="it"?"Documento troppo grande per il salvataggio (limite 1 MiB).":"Document exceeds the 1 MiB save limit.","error");
+    return false;
+  }
+  window.chrome.webview.postMessage(message);
+  return true;
+}
 function scheduleAutosave(){
   if(autosaveTimer)clearTimeout(autosaveTimer);
   autosaveTimer=setTimeout(runAutosave,1200);
@@ -168,19 +178,20 @@ function scheduleAutosave(){
 
 function runAutosave(){
   autosaveTimer=null;
-  if(!view||!dirty)return;
+  if(!view||!dirty||pendingDraft)return;
   if(!hasContent(view.state.doc)){clearDraft();return;}
   const payload=JSON.stringify(project());
-  if(payload.length>1000000)return;
+  if(new TextEncoder().encode(payload).length>MAX_HOST_BYTES){report(lang==="it"?"Bozza troppo grande (limite 1 MiB).":"Draft too large for autosave.","error");return;}
   storageSet(STORAGE_DRAFT,payload);
   if(window.chrome?.webview){
-    window.chrome.webview.postMessage("autosave|"+payload);
+    sendHost("autosave",payload);
   }else if(autosaveEl){
     autosaveEl.textContent=T().draftSaved;
   }
 }
 
 function clearDraft(){
+  if(autosaveTimer){clearTimeout(autosaveTimer);autosaveTimer=null;}
   pendingDraft=null;
   storageDel(STORAGE_DRAFT);
   if(recoveryBanner)recoveryBanner.hidden=true;
@@ -509,7 +520,7 @@ function importProject(raw,silent=false){
       doc=schema.nodes.doc.create(null,blocks.length?blocks:[schema.nodes.paragraph.create()]);
     }else throw new Error(T().invalidFmt);
     let count=0;
-    doc.descendants(n=>{count++;if(n.type.name.startsWith("math_")&&(!n.attrs.id||n.attrs.latex.length>16000))throw new Error(T().invalidFormula);});
+    doc.descendants(n=>{count++;if(n.type.name.startsWith("math_")&&(typeof n.attrs.id!=="string"||!n.attrs.id||typeof n.attrs.latex!=="string"||n.attrs.latex.length>16000))throw new Error(T().invalidFormula);});
     if(count>10000)throw new Error(T().tooLarge);
     createView(doc);
     // Deduplicate any repeated math IDs inside imported JSON
@@ -523,7 +534,8 @@ function importProject(raw,silent=false){
     dirty=false;
     if(!silent)report(T().opened,"success");
     preparePrint();
-  }catch(e){report(e.message,"error");}
+    return true;
+  }catch(e){report(e.message,"error");return false;}
 }
 
 const allowedMath=new Set(["math","mrow","mi","mn","mo","mtext","mspace","mfrac","msqrt","mroot","msup","msub","msubsup","mover","munder","munderover","mtable","mtr","mtd","mfenced","menclose","mstyle","mpadded","mphantom","mmultiscripts","mprescripts","none","semantics","merror"]);
@@ -575,13 +587,13 @@ function native(kind){
   try{
     if(!window.chrome?.webview){report(T().needNpp,"error");return;}
     if(kind==="expand"){window.chrome.webview.postMessage("expand|1");return;}
-    if(kind==="loadproject"){if(dirty&&!confirm(T().confirmOpen))return;window.chrome.webview.postMessage("loadproject|1");return;}
-    if(kind==="saveproject"){window.chrome.webview.postMessage("saveproject|"+JSON.stringify(project()));return;}
+    if(kind==="loadproject"){if((dirty||pendingDraft)&&!confirm(T().confirmOpen))return;window.chrome.webview.postMessage("loadproject|1");return;}
+    if(kind==="saveproject"){if(pendingDraft&&!confirm(T().confirmOpen))return;sendHost("saveproject",JSON.stringify(project()));return;}
     const text=markdown();
     if(!text.trim()){report(T().emptySheet,"error");return;}
     if(kind==="pdf")preparePrint();
     window.mathVirtualKeyboard?.hide();
-    window.chrome.webview.postMessage(kind+"|"+(kind==="pdf"?"1":text));
+    sendHost(kind,kind==="pdf"?"1":text);
   }catch(e){report(e.message,"error");}
 }
 
@@ -734,15 +746,18 @@ customElements.whenDefined("math-field").then(()=>{
 
   document.getElementById("recovery-restore")?.addEventListener("click",()=>{
     if(!pendingDraft)return;
+    if(dirty&&!confirm(T().confirmOpen))return;
     const raw=pendingDraft;
+    if(!importProject(raw,true))return;
     pendingDraft=null;
     if(recoveryBanner)recoveryBanner.hidden=true;
-    importProject(raw,true);
     dirty=true;
+    scheduleAutosave();
     report(T().draftRestored,"success");
   });
   document.getElementById("recovery-discard")?.addEventListener("click",()=>{
     clearDraft();
+    if(dirty)scheduleAutosave();
     report(T().draftDiscarded);
   });
 
@@ -767,7 +782,7 @@ customElements.whenDefined("math-field").then(()=>{
   if(window.chrome?.webview){
     window.chrome.webview.addEventListener("message",e=>{
       const text=String(e.data),i=text.indexOf("|"),state=text.slice(0,i),msg=text.slice(i+1);
-      if(state==="load"){clearDraft();importProject(msg);return;}
+      if(state==="load"){if(importProject(msg))clearDraft();return;}
       if(state==="restore"){offerRecovery(msg);return;}
       if(state==="norestore"){
         const local=storageGet(STORAGE_DRAFT);
@@ -787,5 +802,6 @@ customElements.whenDefined("math-field").then(()=>{
   }
 
   window.addEventListener("resize",refreshPagination);
+  window.addEventListener("pagehide",runAutosave);
   window.NeroMathQA={project,markdown,preparePrint,importProject,runAutosave,clearDraft,applyLang,refreshPagination};
 }).catch(e=>report(T().startErr+e.message,"error"));

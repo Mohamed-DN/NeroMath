@@ -2,6 +2,10 @@
 
 ## 0.6.0
 
+- Hardened draft recovery: invalid imports preserve the previous draft, pending recovery is not overwritten by autosave, and the 1 MiB host limit is measured in UTF-8 bytes.
+- Isolated native QA from user autosave storage; per-process temporary write files, explicit autosave failures, and pinned Blood installer source and checksums.
+
+
 - Rewrote the entire Windows native host (`NeroMath.dll`) and native QA harness (`NativeQaBlood.exe`) in pure Blood (`blood/src/`) with zero C shims: Notepad++ plugin ABI, Win32 docking panel, atomic file I/O, and direct COM vtable WebView2 + `PrintToPdf` integration.
 - Added DLL module pinning (`GET_MODULE_HANDLE_EX_FLAG_PIN`) to prevent exit-time crashes when Notepad++ calls `FreeLibrary` during teardown.
 - Added automatic draft saving (`%LOCALAPPDATA%\NeroMath\autosave.nmath` + local fallback) and an inline recovery banner.
