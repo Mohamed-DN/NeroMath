@@ -1,0 +1,50 @@
+name: Publish verified NeroMath RC2
+on:
+  push:
+    branches: ['release/1.0.0-rc.2']
+    paths: ['.github/workflows/publish-rc2.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'Mohamed-DN/NeroMath' && github.ref == 'refs/heads/release/1.0.0-rc.2'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 5
+    steps:
+      - name: Verify the exact successful build and publish its artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=Mohamed-DN/NeroMath
+          run=52938851190
+          sha=c06e1ce1890263262c795cd85b55732b385e7962
+          tag=v1.0.0-rc.2
+          metadata="$(gh api "repos/$repo/actions/runs/$run" --jq '[.head_sha,.head_branch,.conclusion] | join(" ")')"
+          test "$metadata" = "$sha main success"
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          mkdir artifact
+          gh run download "$run" --repo "$repo" --name NeroMath-all-editions --dir artifact
+          cd artifact
+          sha256sum --check NeroMath-1.0.0-rc.2-SHA256SUMS.txt
+          sha256sum --check <<'EXPECTED'
+          836b5de739a04063755585877b143c736c5b9188cbf98da6e7a97174b4e50f35  NeroMath-1.0.0-rc.2-x64.zip
+          a7b05d565c250748d5ec666f511c572cd592b05ac5d705bbd826da766a5a76f9  NeroMath-1.0.0-rc.2-standalone-x64.zip
+          109d3e89cad3f53306c950e8000c92f540dcf8e05b7bf083e5bfe9ffa06fd237  NeroMath-vscode-1.0.0-rc.2.vsix
+          bd6bef418ded0fde339b4b5316ff7d2358ee6dca8e9ca3119de02443db8ba37c  NeroMath-1.0.0-rc.2-web.html
+          EXPECTED
+          gh release create "$tag" \
+            NeroMath-1.0.0-rc.2-x64.zip \
+            NeroMath-1.0.0-rc.2-standalone-x64.zip \
+            NeroMath-vscode-1.0.0-rc.2.vsix \
+            NeroMath-1.0.0-rc.2-web.html \
+            NeroMath-1.0.0-rc.2-SHA256SUMS.txt \
+            --repo "$repo" --target "$sha" --prerelease --title "NeroMath 1.0.0 RC2 - notebook pages and annotations" \
+            --notes "Default separated A4 pages and an optional continuous view; notebook-style cancellation with residual values; a reorganized bilingual ribbon. Four offline editions. Windows, Ubuntu and macOS CI all passed. Visual pagination uses block boundaries; oversized blocks expand rather than clip. A4 print preview is authoritative. This is a release candidate, not stable 1.0. Native Blood applications are Windows x64 only."
+          gh release view "$tag" --repo "$repo" --json url,isPrerelease,tagName,assets
