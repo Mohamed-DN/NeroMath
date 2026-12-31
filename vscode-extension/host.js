@@ -101,7 +101,7 @@ const V3_NODES=new Set(["table","table_row","table_cell","table_header","image",
 const MARKS=new Set(["strong","em","code","underline"]);
 function validateTree(doc,version){
   if(!record(doc)||doc.type!=="doc")throw new Error("Invalid NeroMath worksheet");
-  const stack=[{node:doc,depth:0,inTable:false}];let count=0,rasterBytes=0,images=0;
+  const stack=[{node:doc,depth:0,inTable:false}];let count=0,rasterBytes=0,images=0,graphs=0;
   while(stack.length){
     const {node,depth,inTable}=stack.pop();
     if(++count>MAX_NODES||depth>MAX_DEPTH)throw new Error("Worksheet exceeds node or nesting limit");
@@ -124,6 +124,7 @@ function validateTree(doc,version){
       for(const size of ["width","height"])if(!Number.isInteger(node.attrs[size])||node.attrs[size]<1||node.attrs[size]>1600)throw new Error("Invalid image dimensions");
     }
     if(node.type==="graph"){
+      if(++graphs>12)throw new Error("Graph count exceeds twelve");
       const a=node.attrs;
       if(typeof a?.expr!=="string"||!a.expr.trim()||a.expr.length>256||
         !["xMin","xMax","yMin","yMax"].every(key=>Number.isFinite(a[key])&&Math.abs(a[key])<=1_000_000_000)||
@@ -220,7 +221,7 @@ function printableHtml(json) {
       }
       if(typeof val!=="string"||val.length>4096)throw new Error("Invalid print attribute");
       if(math&&MATH_ATTRS.has(key))attrs.push(key+'="'+escape(val)+'"');
-      else if(!math&&key==="class"&&val.split(/\s+/).every(v=>["static-math","static-inline","static-block","static-image","static-plot","worksheet-table","static-table"].includes(v))){
+      else if(!math&&key==="class"&&val.split(/\s+/).every(v=>["static-math","static-inline","static-block","static-image","static-plot","worksheet-table","static-table","worksheet-graph","graph-caption"].includes(v))){
         attrs.push('class="'+escape(val)+'"');
       }else if(!math&&tag==="ol"&&key==="start"&&/^-?\d{1,9}$/.test(val)){
         attrs.push('start="'+val+'"');
@@ -237,7 +238,7 @@ function printableHtml(json) {
     return start+node.children.map(child=>render(child,depth+1,math)).join("")+"</"+tag+">";
   }
   const body=render(tree);
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><title>NeroMath worksheet</title><style>@page{size:A4;margin:18mm}body{font:16px/1.55 Cambria,Georgia,"Times New Roman",serif;color:#111;background:white;margin:0}p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em}h1{font-size:24px;margin:12px 0 8px}h2{font-size:19.5px;margin:12px 0 6px}hr{border:0;border-top:.7pt solid #222;margin:12pt 0}.static-inline{display:inline;vertical-align:middle}.static-block{display:block;text-align:center;margin:10pt 0;break-inside:avoid;font-size:16pt}pre{white-space:pre-wrap;font:10pt Consolas,monospace}li p{margin:0}table{border-collapse:collapse;width:100%;margin:8pt 0;table-layout:auto}td,th{border:.7pt solid #222;padding:4pt;vertical-align:top;overflow-wrap:anywhere}th{font-weight:bold;background:#f1f1f1}thead{display:table-header-group}tr{break-inside:avoid}img{display:block;max-width:100%;height:auto;break-inside:avoid;margin:6pt auto}@media screen{body{max-width:174mm;margin:18mm auto;padding:0 6mm}}</style></head><body>'+body+'</body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><title>NeroMath worksheet</title><style>@page{size:A4;margin:18mm}body{font:16px/1.55 Cambria,Georgia,"Times New Roman",serif;color:#111;background:white;margin:0}p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em}h1{font-size:24px;margin:12px 0 8px}h2{font-size:19.5px;margin:12px 0 6px}hr{border:0;border-top:.7pt solid #222;margin:12pt 0}.static-inline{display:inline;vertical-align:middle}.static-block{display:block;text-align:center;margin:10pt 0;break-inside:avoid;font-size:16pt}pre{white-space:pre-wrap;font:10pt Consolas,monospace}li p{margin:0}table{border-collapse:collapse;width:100%;margin:8pt 0;table-layout:auto}td,th{border:.7pt solid #222;padding:4pt;vertical-align:top;overflow-wrap:anywhere}th{font-weight:bold;background:#f1f1f1}thead{display:table-header-group}tr{break-inside:avoid}img{display:block;max-width:100%;height:auto;break-inside:avoid;margin:6pt auto}.worksheet-graph{break-inside:avoid}.graph-caption,figcaption{text-align:center;font-size:.875em;margin:4px 0 8px}@media screen{body{max-width:174mm;margin:18mm auto;padding:0 6mm}}</style></head><body>'+body+'</body></html>';
 }
 
 // A load is provisional until the shared editor confirms its full schema

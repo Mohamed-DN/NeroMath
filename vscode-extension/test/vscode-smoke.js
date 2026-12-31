@@ -108,10 +108,48 @@ exports.run=async()=>{
     const recovered=await recovery.evaluate(()=>window.NeroMathQA.project().doc.content[0].content.map(n=>n.type==="text"?n.text:n.attrs.latex));
     assert.deepEqual(recovered,["Before LEFT ","x+1","RIGHT  after."]);
     assert.ok(await recovery.evaluate(()=>typeof window.NeroMathHost.confirm==="function"));
+
+    const embedded=await recovery.evaluate(()=>{
+      const canvas=document.createElement("canvas");canvas.width=32;canvas.height=24;
+      const ctx=canvas.getContext("2d");ctx.fillStyle="#225c99";ctx.fillRect(0,0,32,24);
+      return canvas.toDataURL("image/png");
+    });
     recoveryPanel.dispose();
+    // Real v3 open and print preview: shared rich content must survive the
+    // VS Code host protocol, with two independently decoded raster images.
+    const richFixture=vscode.Uri.file(path.resolve(__dirname,"../../dist-vscode/vscode-rich-smoke.nmath"));
+    const richDoc={version:3,doc:{type:"doc",content:[
+      {type:"paragraph",content:[{type:"text",text:"Rich worksheet smoke"}]},
+      {type:"table",content:[{type:"table_row",content:[{type:"table_header",content:[{type:"paragraph",content:[{type:"text",text:"Rich table cell"}]}]}]}]},
+      {type:"image",attrs:{src:embedded,alt:"Local synthetic raster",width:32,height:24}},
+      {type:"graph",attrs:{expr:"x^2",xMin:-5,xMax:5,yMin:-1,yMax:25}}
+    ]}};
+    await fs.writeFile(richFixture.fsPath,JSON.stringify(richDoc));
+    const richPanel=await vscode.commands.executeCommand("neromath.openWorksheet",richFixture);
+    const rich=await worksheetFrame(browser);
+    await rich.waitForFunction(()=>document.getElementById("document-name")?.textContent.includes("vscode-rich-smoke.nmath"));
+    assert.equal(await rich.locator(".ProseMirror table th").textContent(),"Rich table cell");
+    assert.equal(await rich.locator(".ProseMirror img").count(),2);
+    assert.equal(await rich.evaluate(()=>window.NeroMathQA.project().version),3);
+    await rich.locator("#pdfpreview").click();
+    let richPreview;
+    const richDeadline=Date.now()+10000;
+    while(Date.now()<richDeadline&&!richPreview){
+      for(const context of browser.contexts())for(const app of context.pages())for(const candidate of app.frames()){
+        try{
+          if(candidate!==rich&&await candidate.locator("table th").count()&&
+             (await candidate.locator("body").textContent())?.includes("Rich worksheet smoke"))richPreview=candidate;
+        }catch{}
+      }
+      if(!richPreview)await new Promise(resolve=>setTimeout(resolve,200));
+    }
+    assert.ok(richPreview,"Rich A4 preview did not open");
+    assert.deepEqual(await richPreview.locator("img").evaluateAll(images=>images.map(img=>[img.complete,img.naturalWidth,img.naturalHeight])),[[true,32,24],[true,800,480]]);
+    assert.equal(await richPreview.locator("table th").textContent(),"Rich table cell");
+    richPanel.dispose();
     const extension=vscode.extensions.getExtension("Mohamed-DN.neromath");
     assert.ok(extension?.isActive);
-    const result="VS Code desktop webview: activated, local assets loaded, .nmath host open, accepted URI bound Save, New unbinds, inline caret preserved, keypad, A4 preview, PDF via browser label, real autosave and close/reopen recovery OK";
+    const result="VS Code desktop webview: activated, local assets loaded, .nmath host open, accepted URI bound Save, New unbinds, inline caret preserved, keypad, A4 preview, PDF via browser label, real autosave and close/reopen recovery, v3 table/image/graph preview OK";
     await fs.writeFile(results,result);
     console.log(result);
   }catch(error){await fs.writeFile(results,String(error.stack||error));throw error;}
