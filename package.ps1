@@ -9,7 +9,7 @@ $source = Join-Path $PSScriptRoot 'dist-v06\NeroMath'
 if (!(Test-Path -LiteralPath (Join-Path $source 'NeroMath.dll')) -or !(Test-Path -LiteralPath (Join-Path $source 'assets/editor.bundle.js'))) {
     throw 'Build and test NeroMath before packaging.'
 }
-$resolved = [IO.Path]::GetFullPath($OutputDirectory)
+$resolved = if ([IO.Path]::IsPathRooted($OutputDirectory)) { [IO.Path]::GetFullPath($OutputDirectory) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $OutputDirectory)) }
 New-Item -ItemType Directory -Force -Path $resolved | Out-Null
 $zip = Join-Path $resolved "NeroMath-$version-x64.zip"
 $checksum = Join-Path $resolved "NeroMath-$version-x64.sha256"

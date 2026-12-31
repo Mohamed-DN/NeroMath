@@ -46,6 +46,7 @@ Run from the repository root:
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 npm ci --prefix qa --ignore-scripts
 node qa/word-smoke.cjs
+node qa/continuous-writing.cjs
 cmd /c qa-native.cmd
 ```
 
