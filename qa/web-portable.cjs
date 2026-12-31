@@ -2,9 +2,10 @@ const {chromium}=require("playwright-core");
 const {strict:assert}=require("node:assert");
 const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("node:url");
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.NERO_BROWSER||"msedge",headless:true});
+  const choice=process.env.NERO_BROWSER||"msedge";
+  const browser=await chromium.launch({...(choice==="chromium"?{}:{channel:choice}),headless:true});
   try {
-    const version=fs.readFileSync("blood/package.blood","utf8").match(/version:\s*"([\d.]+)"/)[1];
+    const version=fs.existsSync("RELEASE_LABEL")?fs.readFileSync("RELEASE_LABEL","utf8").trim():fs.readFileSync("blood/package.blood","utf8").match(/version:\s*"([\d.]+)"/)[1];
     const file=path.resolve(process.argv[2]||"dist-web/NeroMath-web-"+version+".html");
     const page=await browser.newPage({viewport:{width:1200,height:850},acceptDownloads:true});
     const errors=[],external=[];
@@ -51,6 +52,28 @@ const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("n
     const printText=await page.locator("#printDocument").textContent();
     assert.ok(printText.includes("Math before"),printText);
     assert.ok(fs.statSync("qa/web-test.pdf").size>2000);
+    // Rich v3 content must also round-trip in the single-file edition.
+    await page.locator(".ProseMirror p").last().click();await page.keyboard.press("Control+End");await page.keyboard.press("Enter");
+    await page.locator("#graph").click();await page.locator("#graph-expr").fill("sin(x)");await page.locator("#graph-insert").click();
+    assert.equal(await page.locator(".ProseMirror .worksheet-graph").count(),1);
+    await page.locator(".ProseMirror p").last().click();await page.locator("#table").click();
+    assert.equal(await page.locator(".ProseMirror table").count(),1);
+    await page.locator(".ProseMirror > p").last().click();
+    const png=await page.evaluate(()=>{const c=document.createElement("canvas");c.width=32;c.height=24;const x=c.getContext("2d");x.fillStyle="#2255aa";x.fillRect(0,0,32,24);return c.toDataURL("image/png").split(",")[1];});
+    await page.locator("#image-file").setInputFiles({name:"synthetic.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+    await page.locator(".ProseMirror img.worksheet-image").waitFor();
+    const rich=await page.evaluate(()=>window.NeroMathQA.project());
+    assert.equal(rich.version,3);
+    const downloaded=page.waitForEvent("download");await page.locator("#saveas").click();const dl=await downloaded;
+    const richRaw=fs.readFileSync(await dl.path(),"utf8");assert.deepEqual(JSON.parse(richRaw),rich);
+    await page.locator("#newproject").click();await page.waitForFunction(()=>window.NeroMathQA.project().version===2);
+    const richChooser=page.waitForEvent("filechooser");await page.locator("#loadproject").click();const fc=await richChooser;await fc.setFiles({name:"rich.nmath",mimeType:"application/json",buffer:Buffer.from(richRaw)});
+    await page.waitForFunction(()=>window.NeroMathQA.project().version===3);
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),rich);
+    await page.evaluate(()=>window.NeroMathQA.preparePrint());
+    assert.ok(await page.locator("#printDocument table").count());assert.equal(await page.locator("#printDocument img").count(),2);
+    await page.pdf({path:path.resolve("qa/web-rich-test.pdf"),printBackground:true,preferCSSPageSize:true});
+    console.log("Portable browser: rich v3 table, graph, local image and offline roundtrip verified");
     const fonts=await page.evaluate(async()=>{await document.fonts.ready;return [...document.fonts].map(f=>[f.family,f.status]);});
     assert.ok(fonts.some(f=>f[0].includes("KaTeX")&&f[1]==="loaded"),JSON.stringify(fonts));
     console.log(JSON.stringify({version:await browser.version(),errors,external,fonts},null,2));

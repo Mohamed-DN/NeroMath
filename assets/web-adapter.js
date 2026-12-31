@@ -11,6 +11,17 @@
   let savedPayload = null, recovery = null;
   let session = String(Date.now()) + "-" + String(Math.floor(Math.random()*1e9));
   const owns = id => id === session;
+  const leaseKey=id=>"neromath.web.lease."+id;
+  function heartbeat(){try{localStorage.setItem(leaseKey(session),String(Date.now()));}catch{}}
+  function activeElsewhere(id){
+    if(owns(id))return false;
+    try{return Date.now()-Number(localStorage.getItem(leaseKey(id))||0)<120000;}catch{return true;}
+  }
+  let leaseTimer;
+  function activateLease(){heartbeat();if(!leaseTimer)leaseTimer=setInterval(heartbeat,15000);}
+  activateLease();
+  window.addEventListener("pagehide",()=>{clearInterval(leaseTimer);leaseTimer=null;try{localStorage.removeItem(leaseKey(session));}catch{}});
+  window.addEventListener("pageshow",activateLease);
   const emit = data => {
     for (const listener of listeners) listener({data});
   };
@@ -18,8 +29,8 @@
   const ok = message => emit("ok|" + message);
   const cancel = () => emit("cancelled|" + t("Operazione annullata.","Operation cancelled."));
   const updateName = value => {
-    name = value;
-    emit("projectname|" + value);
+    name = value||"NeroMath.nmath";
+    emit("projectname|" + (value||""));
   };
   function readDrafts() {
     try {
@@ -49,7 +60,7 @@
     try { writeDrafts(readDrafts().filter(r=>r.id!==id)); } catch {}
   }
   function offerDraft() {
-    const record = readDrafts().sort((a,b)=>b.time-a.time)[0];
+    const record = readDrafts().filter(r=>!activeElsewhere(r.id)).sort((a,b)=>b.time-a.time)[0];
     if (record) {
       recovery = record.id;
       emit("restore|" + draftFile(record) + "|" + record.raw);
@@ -148,7 +159,7 @@
     if(i<0)return;
     const cmd=message.slice(0,i),payload=message.slice(i+1);
     switch(cmd) {
-      case "newproject": binding=null;savedPayload=null;updateName("NeroMath.nmath");return;
+      case "newproject": binding=null;savedPayload=null;updateName("");return;
       case "loadaccepted": acceptLoad();return;
       case "loadrejected": pending=null;return;
       case "autosave": saveRecovery(payload);return;
@@ -157,7 +168,7 @@
         removeDraft(session);return;
       case "discarddraft": {
         const match=/^draft-(\d+-\d+)\.nmath$/.exec(payload);
-        if(match)removeDraft(match[1]);
+        if(match&&!activeElsewhere(match[1])&&(recovery===match[1]||owns(match[1])))removeDraft(match[1]);
         if(recovery===match?.[1])recovery=null;
         return;
       }
@@ -200,7 +211,9 @@
   window.addEventListener("beforeunload",event=>{
     window.NeroMathQA?.runAutosave();
     const raw=JSON.stringify(window.NeroMathQA?.project());
-    if(!raw || raw===savedPayload || !window.NeroMathQA?.markdown().trim())return;
+    const doc=window.NeroMathQA?.project()?.doc;
+    const contains=node=>!!node&&(node.type==="text"?!!node.text?.trim():["math_inline","math_block"].includes(node.type)?!!node.attrs?.latex?.trim():["table","image","graph","horizontal_rule"].includes(node.type)||!!node.content?.some(contains));
+    if(!raw||raw===savedPayload||!contains(doc))return;
     event.preventDefault();
     event.returnValue="";
   });

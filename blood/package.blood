@@ -2,7 +2,7 @@
 /// WebView2 hosting, autosave and file dialogs through Win32/COM FFI with zero C shims.
 Package {
     name: "neromath"
-    version: "0.8.0"
+    version: "1.0.0"
     src: "src"
     caps: [.Env, .Fs, .Stdio]
     ffi: Ffi {

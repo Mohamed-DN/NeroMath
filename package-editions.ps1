@@ -5,10 +5,13 @@ Set-Location -LiteralPath $PSScriptRoot
 $match = [regex]::Match((Get-Content -LiteralPath blood/package.blood -Raw), 'version:\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
 if (!$match.Success) { throw 'Cannot determine NeroMath version.' }
 $version = $match.Groups[1].Value
+$label = if(Test-Path -LiteralPath RELEASE_LABEL){(Get-Content -Raw -LiteralPath RELEASE_LABEL).Trim()}else{$version}
+if($label -ne $version -and $label -notmatch ("^"+[regex]::Escape($version)+"-rc\.\d+$")){throw "Invalid release label"}
 $plugin = Join-Path $PSScriptRoot 'dist-v06\NeroMath'
 $standalone = Join-Path $PSScriptRoot 'dist-standalone\NeroMath'
 $extension = Join-Path $PSScriptRoot "dist-vscode\NeroMath-vscode-$version.vsix"
-foreach ($path in @("$plugin\NeroMath.dll","$standalone\NeroMath.exe",$extension)) {
+$portable = Join-Path $PSScriptRoot "dist-web\NeroMath-web-$label.html"
+foreach ($path in @("$plugin\NeroMath.dll","$standalone\NeroMath.exe",$extension,$portable)) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Edition not built: $path" }
 }
 # Prove all three distributions contain byte-identical common editor code,
@@ -29,21 +32,30 @@ try {
         Write-Host "Shared asset verified across all editions: $asset $p"
     }
 } finally { $archive.Dispose() }
+# The offline HTML embeds the same editor source with normalized line endings
+# and closing-script escaping (MathLive alone needs its documented URL shim).
+$editor=[IO.File]::ReadAllText((Join-Path "$plugin\assets" "editor.bundle.js")).Replace("`r`n","`n").Replace("`r","`n")
+$editor=[regex]::Replace($editor,'(?i)</script','<\/script')
+$html=[IO.File]::ReadAllText($portable)
+if(!$html.Contains("<script>"+$editor+"</script>")){throw "Portable HTML diverges from common editor bundle"}
+Write-Host "Portable web embeds the verified shared editor"
 $resolved = if ([IO.Path]::IsPathRooted($OutputDirectory)) { [IO.Path]::GetFullPath($OutputDirectory) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $OutputDirectory)) }
 New-Item -ItemType Directory -Force -Path $resolved | Out-Null
-$pluginZip = Join-Path $resolved "NeroMath-$version-x64.zip"
-$standaloneZip = Join-Path $resolved "NeroMath-$version-standalone-x64.zip"
-$vsix = Join-Path $resolved "NeroMath-vscode-$version.vsix"
-$checksums = Join-Path $resolved "NeroMath-$version-SHA256SUMS.txt"
-$pluginChecksum = Join-Path $resolved "NeroMath-$version-x64.sha256"
-foreach ($file in @($pluginZip,$standaloneZip,$vsix,$checksums,$pluginChecksum)) {
+$pluginZip = Join-Path $resolved "NeroMath-$label-x64.zip"
+$standaloneZip = Join-Path $resolved "NeroMath-$label-standalone-x64.zip"
+$vsix = Join-Path $resolved "NeroMath-vscode-$label.vsix"
+$web = Join-Path $resolved "NeroMath-$label-web.html"
+$checksums = Join-Path $resolved "NeroMath-$label-SHA256SUMS.txt"
+$pluginChecksum = Join-Path $resolved "NeroMath-$label-x64.sha256"
+foreach ($file in @($pluginZip,$standaloneZip,$vsix,$web,$checksums,$pluginChecksum)) {
     if(Test-Path -LiteralPath $file){throw "Output already exists: $file"}
 }
 & "$PSScriptRoot\package.ps1" -OutputDirectory $resolved
 Compress-Archive -LiteralPath $standalone -DestinationPath $standaloneZip -CompressionLevel Optimal
 Copy-Item -LiteralPath $extension -Destination $vsix
-@($pluginZip,$standaloneZip,$vsix) | ForEach-Object {
+Copy-Item -LiteralPath $portable -Destination $web
+@($pluginZip,$standaloneZip,$vsix,$web) | ForEach-Object {
     $sha = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
     "$sha  $([IO.Path]::GetFileName($_))"
 } | Set-Content -Encoding ascii -LiteralPath $checksums
-Write-Host "Three edition artifacts and SHA-256 manifest: $resolved"
+Write-Host "Four edition artifacts and SHA-256 manifest: $resolved"

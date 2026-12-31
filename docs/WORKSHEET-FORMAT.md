@@ -24,9 +24,17 @@ The document uses the ProseMirror basic schema with list nodes, no image or link
 
 Version 1 row-based worksheets (text, section, mixed text/math, math) are migrated on open. The original source file is not modified until the user explicitly saves.
 
+## Version 3: rich worksheets
+
+Documents containing table, table_row, table_cell, table_header, image or graph are saved as v3 so older readers cannot silently discard newer content. Plain text/math-only worksheets remain v2. Both versions use the same common editing engine.
+
+- Tables: bounded to 40 rows × 12 columns per table; editable cells, paragraphs and centered math; nested tables are rejected.
+- Images: embedded raster data URI (src), alternative text (alt) and integer pixel width/height. PNG/JPEG/WebP only, resampled from local files, max 1600px side and 2 MiB per stored raster, max 5 images. No remote URL or SVG payload.
+- Function graphs: editable expression and numerical range (expr, xMin, xMax, yMin, yMax). Expressions are parsed by a bounded arithmetic parser, never evaluated as JavaScript. At most 12 graphs; graph data remains editable and is rasterized for printing. See FUNCTION-PLOT.md.
+
 ## Validation
 
-The shared decoder rejects unsupported versions, malformed node structures and attributes, invalid math objects, more than 50,000 nodes, nesting deeper than 64, formulas over 16,000 UTF-16 code units, and worksheet payloads beyond the native host's 16 MiB limit (with space for the transport prefix). Validation occurs before changing the current document. Unknown node types/marks and remote links/images cannot be imported. A malformed document does not clear a valid recovery draft.
+The shared decoder rejects unsupported versions, malformed node structures and attributes, invalid math objects, more than 50,000 nodes, nesting deeper than 64, formulas over 16,000 UTF-16 code units, and worksheet payloads beyond the native host's 16 MiB limit (with space for the transport prefix). Validation occurs before changing the current document. Unknown node types/marks and remote links/images cannot be imported. Graph expressions, table layouts and embedded rasters are validated before the active sheet changes. A malformed document does not clear a valid recovery draft.
 
 The .nmath file is portable between editions; recovery stores are host-specific. Markdown and PDF are export formats, not lossless import formats. Do not send customer or personal worksheets in issue reports; use synthetic reproductions.
 

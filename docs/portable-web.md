@@ -19,7 +19,7 @@ web server, a native installation nor an account is needed to **use** it.
   Recovery depends on available file-URL storage and browser quota; private
   browsing, moving the HTML file, clearing site data or using another profile
   may make drafts inaccessible. A draft is not a substitute for saving .nmath.
-  Multiple draft copies may consume storage quota; save/export important work.
+  Multiple draft copies may consume storage quota; save/export important work. Browser draft recovery offers inactive copies (lease-based); it never blindly deletes recovery from another active tab. A download start is not a confirmed disk write, so the draft remains available.
 - The portable edition intentionally has no Notepad++ integration, native
   theme inheritance, or native executable. Do not expect browser file-write
   APIs or device permissions to be identical on every OS/browser.

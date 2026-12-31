@@ -30,8 +30,8 @@ const html=read("index.html")
     "</body>"
   ].join("\n"));
 const csp="default-src 'none'; script-src "+hashes.join(" ")+"; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'";
-const version=fs.readFileSync(path.join(root,"blood","package.blood"),"utf8").match(/version:\s*"([\d.]+)"/)?.[1];
-if(!version || hashes.length!==4 || !html.includes("<!-- WEB_CSP -->"))throw new Error("Packaging inputs changed");
+const version=fs.existsSync(path.join(root,"RELEASE_LABEL"))?fs.readFileSync(path.join(root,"RELEASE_LABEL"),"utf8").trim():fs.readFileSync(path.join(root,"blood","package.blood"),"utf8").match(/version:\s*"([\d.]+)"/)?.[1];
+if(!version || !/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(version) || hashes.length!==4 || !html.includes("<!-- WEB_CSP -->"))throw new Error("Packaging inputs changed");
 const output=path.resolve(process.argv[2]||path.join(root,"dist-web","NeroMath-web-"+version+".html"));
 fs.mkdirSync(path.dirname(output),{recursive:true});
 const result=html.replace("<!-- WEB_CSP -->",'<meta http-equiv="Content-Security-Policy" content="'+csp+'">');

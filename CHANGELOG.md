@@ -1,5 +1,14 @@
 # Changes
 
+## 1.0.0-rc.1 (release candidate)
+
+- Document-aware Save / Save As / Open / New; accepted imports bind paths, rejected/stale responses preserve the live worksheet. Native preview creates an actual A4 PDF and opens the default viewer.
+- Editable tables, bounded local raster images and editable mathematical graphs; v3 rich format with v1/v2 compatibility. Safe parsing, native/static MathML and raster printing.
+- Fourth edition: offline self-contained HTML, no native install, compatible with modern desktop browsers; browser file picker or download fallback and local recovery.
+- More accurate approximate page guides, matched print typography, actual print preview, no unsupported exact WYSIWYG claim.
+- Automated Windows four-edition QA and macOS/Linux browser matrix; tests of rich projects, concurrent recovery, save/load safety, graph parser and PNG export.
+- Release gates remain: issuer-backed signing, Blood runtime hot-unload, broad platform/accessibility and manual native dialogs.
+
 ## 0.8.0 (preview)
 
 - New portable standalone Windows x64 GUI application, compiled in Blood with the same editor and native file/PDF/recovery host.

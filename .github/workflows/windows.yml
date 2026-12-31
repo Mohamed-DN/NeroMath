@@ -31,6 +31,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node qa/worksheet-validation.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/rich-content.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test qa/plot-parser.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/plot-render.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/graph-worksheet.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native Blood DLL and PDF QA
         shell: cmd
         run: qa-native.cmd
@@ -47,6 +55,13 @@ jobs:
         run: .\package-vscode.ps1
       - name: Test VS Code A4 printable export
         run: node vscode-extension/test/print-smoke.cjs
+      - name: Build and verify single-file offline browser edition
+        shell: powershell
+        run: |
+          node package-web.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/web-portable.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package all editions and verify common asset hashes
         shell: powershell
         run: .\package-editions.ps1
@@ -55,3 +70,41 @@ jobs:
         with:
           name: NeroMath-all-editions
           path: release/
+
+  portable:
+    name: Offline browser on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --prefix editor-deps --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix qa --ignore-scripts --no-audit --no-fund
+      - name: Build shared local editor
+        run: node -e "require('./editor-deps/node_modules/esbuild').buildSync({entryPoints:['editor-src/editor.js'],bundle:true,format:'iife',nodePaths:[require('path').resolve('editor-deps/node_modules')],outfile:'assets/editor.bundle.js'})"
+      - name: Install Chromium and Linux dependencies
+        if: runner.os == 'Linux'
+        run: node qa/node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Install Chromium on macOS
+        if: runner.os == 'macOS'
+        run: node qa/node_modules/playwright-core/cli.js install chromium
+      - run: node package-web.cjs
+      - name: Test actual offline file, rich documents and A4 printing
+        env:
+          NERO_BROWSER: chromium
+        run: node qa/web-portable.cjs
+      - name: Test cross-platform VS Code host protocol
+        run: node --test vscode-extension/test/host.test.js
+      - name: Upload portable edition evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nero-portable-${{ matrix.os }}
+          path: |
+            dist-web/*.html
+            qa/web-test.pdf
+            qa/web-rich-test.pdf
