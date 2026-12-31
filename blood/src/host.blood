@@ -36,6 +36,9 @@ pub struct HostState {
     pub dock_title_ptr: u64
     pub dll_name_ptr: u64
     pub assets_dir_ptr: u64
+    pub document: u64
+    pub preview_path_ptr: u64
+    pub pdf_busy: u32
     pub autosave_path_ptr: u64
 }
 
@@ -205,6 +208,9 @@ priv fn get_or_init_state_mode(app_mode: u32) -> u64 needs { std.Unsafe, neromat
         dock_title_ptr,
         dll_name_ptr,
         assets_dir_ptr: 0,
+        document: std.hot.box_new<neromath.document.Identity>(neromath.document.new()),
+        preview_path_ptr: 0,
+        pdf_busy: 0,
         autosave_path_ptr: 0,
     }
     let st_ptr = std.hot.box_new<HostState>(move st)
@@ -382,14 +388,46 @@ priv fn choose_file_in(
     chosen
 }
 
-priv fn save_project(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+priv fn project_name(st_ptr: u64) needs { std.Unsafe, neromath.com.ComCall } {
+    let identity = read_state(st_ptr).document
+    let path = std.hot.with_box<neromath.document.Identity, str>(identity, |i| neromath.document.current(i))
+    let name = neromath.document.basename(path)
+    reply_web(st_ptr, "projectname|$name")
+}
+
+priv fn new_project(st_ptr: u64) needs { std.Unsafe, neromath.com.ComCall } {
+    std.hot.with_box_mut<neromath.document.Identity, ()>(read_state(st_ptr).document, |mut i| { neromath.document.reset(mut i) })
+    project_name(st_ptr)
+}
+
+priv fn finish_load(st_ptr: u64, accepted: bool) needs { std.Unsafe, neromath.com.ComCall } {
+    std.hot.with_box_mut<neromath.document.Identity, ()>(read_state(st_ptr).document, |mut i| {
+        if accepted { neromath.document.accept(mut i) } else { neromath.document.reject(mut i) }
+    })
+    if accepted { project_name(st_ptr) }
+}
+
+priv fn save_project(st_ptr: u64, text: str, save_as: bool) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
     let st = read_state(st_ptr)
-    let .Some(path) = choose_file(dialog_owner(st), "compito.nmath", [("NeroMath (*.nmath)", "*.nmath")], "nmath", true) else {
+    let waiting = std.hot.with_box<neromath.document.Identity, bool>(st.document, |i| neromath.document.waiting(i))
+    if waiting {
+        reply_web(st_ptr, "error|Attendi la conclusione dell'apertura.")
+        return
+    }
+    let bound = std.hot.with_box<neromath.document.Identity, str>(st.document, |i| neromath.document.current(i))
+    let choice = if save_as || bound.is_empty() {
+        let suggested = if bound.is_empty() { "compito.nmath" } else { neromath.document.basename(bound) }
+        choose_file_in(dialog_owner(st), suggested, [("NeroMath (*.nmath)", "*.nmath")], "nmath", true, neromath.win32.parent_dir(bound))
+    } else { Option<str>.Some(bound) }
+    let .Some(path) = choice else {
         reply_web(st_ptr, "error|Salvataggio annullato.")
         return
     }
+    if read_state(st_ptr).closing != 0 { return }
     if neromath.win32.write_utf8_atomic(path, text) {
+        std.hot.with_box_mut<neromath.document.Identity, ()>(st.document, |mut i| { neromath.document.saved(mut i, path) })
         clear_autosave_file(st_ptr)
+        project_name(st_ptr)
         reply_web(st_ptr, "ok|Foglio modificabile salvato.")
     } else {
         reply_web(st_ptr, "error|Salvataggio non riuscito.")
@@ -398,14 +436,21 @@ priv fn save_project(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win32.
 
 priv fn open_project(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
     let st = read_state(st_ptr)
+    let waiting = std.hot.with_box<neromath.document.Identity, bool>(st.document, |i| neromath.document.waiting(i))
+    if waiting {
+        reply_web(st_ptr, "error|Attendi la conclusione dell'apertura.")
+        return
+    }
     let .Some(path) = choose_file(dialog_owner(st), "", [("NeroMath (*.nmath)", "*.nmath")], "nmath", false) else {
         reply_web(st_ptr, "error|Apertura annullata.")
         return
     }
+    if read_state(st_ptr).closing != 0 { return }
     let .Some(content) = neromath.win32.read_utf8_file(path, neromath.protocol.MAX_MESSAGE_BYTES) else {
         reply_web(st_ptr, "error|File non valido, non UTF-8 o troppo grande.")
         return
     }
+    std.hot.with_box_mut<neromath.document.Identity, ()>(st.document, |mut i| { neromath.document.stage(mut i, path) })
     reply_web(st_ptr, "load|$content")
 }
 
@@ -533,8 +578,27 @@ priv fn make_a4_settings(web: u64) -> u64 needs { std.Unsafe, neromath.com.ComCa
     settings
 }
 
-priv fn save_pdf(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
+/// Preview files are always generated under this app's data directory.
+/// Create a unique directory exclusively so no existing user's file is replaced.
+priv fn preview_path(st_ptr: u64) -> Option<str> needs { std.Unsafe, neromath.win32.Win32 } {
+    let draft = autosave_path(st_ptr)
+    if draft.is_empty() { return .None }
+    let root = neromath.win32.join_path(neromath.win32.parent_dir(neromath.win32.parent_dir(draft)), "previews")
+    neromath.win32.ensure_dir(root)
+    let nonce = neromath.win32.new_draft_name()
+    let dir = neromath.win32.join_path(root, "preview-$nonce")
+    let path = neromath.win32.join_path(dir, "anteprima.pdf")
+    if neromath.win32.to_wide_nul(path).len() > 520 { return .None }
+    if neromath.win32.Win32.create_directory_w(neromath.win32.to_wide_nul(dir), 0) == 0 { return .None }
+    .Some(path)
+}
+
+priv fn save_pdf(st_ptr: u64, preview: bool) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
     let st = read_state(st_ptr)
+    if st.pdf_busy != 0 {
+        reply_web(st_ptr, "error|Una stampa PDF è già in corso.")
+        return
+    }
     if st.web == 0 {
         reply_web(st_ptr, "error|Esportazione PDF non supportata dal runtime.")
         return
@@ -544,19 +608,50 @@ priv fn save_pdf(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath
         reply_web(st_ptr, "error|Esportazione PDF non supportata dal runtime.")
         return
     }
-    let .Some(path) = choose_file(dialog_owner(st), "compito.pdf", [("PDF (*.pdf)", "*.pdf")], "pdf", true) else {
+    let choice = if preview { preview_path(st_ptr) } else {
+        choose_file(dialog_owner(st), "compito.pdf", [("PDF (*.pdf)", "*.pdf")], "pdf", true)
+    }
+    let .Some(path) = choice else {
         neromath.com.release(printer)
-        reply_web(st_ptr, "error|Esportazione annullata.")
+        reply_web(st_ptr, if preview { "error|Impossibile creare l'anteprima locale." } else { "error|Esportazione annullata." })
         return
     }
-    let settings = make_a4_settings(st.web)
+    let cur = read_state(st_ptr)
+    if cur.closing != 0 || cur.web == 0 {
+        neromath.com.release(printer)
+        return
+    }
+    let settings = make_a4_settings(cur.web)
+    if settings == 0 {
+        neromath.com.release(printer)
+        reply_web(st_ptr, "error|Impostazioni A4 non disponibili.")
+        return
+    }
+    let preview_ptr = if preview { heap_alloc_wide(path) } else { 0 }
+    if preview && preview_ptr == 0 {
+        neromath.com.release(settings)
+        neromath.com.release(printer)
+        reply_web(st_ptr, "error|Memoria insufficiente.")
+        return
+    }
     let handler = neromath.com.new_handler(neromath.com.IID_PRINT_PDF, HostSyms.on_pdf_done().raw(), st_ptr)
+    if handler == 0 {
+        neromath.win32.heap_dealloc(preview_ptr)
+        neromath.com.release(settings)
+        neromath.com.release(printer)
+        reply_web(st_ptr, "error|Impossibile avviare la stampa PDF.")
+        return
+    }
+    write_state(st_ptr, HostState { pdf_busy: 1, preview_path_ptr: preview_ptr, ..cur })
     let w_path = neromath.win32.to_wide_nul(path)
     let hr = neromath.com.ComCall.hr_wstr_u64_u64(neromath.com.vtbl_slot(printer, 80), printer, w_path, settings, handler)
     neromath.com.release(handler)
     neromath.com.release(settings)
     neromath.com.release(printer)
     if !neromath.com.succeeded(hr) {
+        let now = read_state(st_ptr)
+        write_state(st_ptr, HostState { pdf_busy: 0, preview_path_ptr: 0, ..now })
+        neromath.win32.heap_dealloc(now.preview_path_ptr)
         reply_web(st_ptr, "error|Impossibile avviare la stampa PDF.")
     }
 }
@@ -693,10 +788,15 @@ priv fn handle_web_message(st_ptr: u64, msg: str)
                 reply_web(st_ptr, "error|Trascina verso l'alto il divisore del pannello.")
             }
         }
-        .Ok(.SaveProject(text)) => save_project(st_ptr, text),
+        .Ok(.SaveProject(text)) => save_project(st_ptr, text, false),
+        .Ok(.SaveAs(text)) => save_project(st_ptr, text, true),
+        .Ok(.NewProject) => new_project(st_ptr),
+        .Ok(.LoadAccepted) => finish_load(st_ptr, true),
+        .Ok(.LoadRejected) => finish_load(st_ptr, false),
         .Ok(.LoadProject) => open_project(st_ptr),
         .Ok(.SaveMarkdown(text)) => save_markdown(st_ptr, text),
-        .Ok(.Pdf) => save_pdf(st_ptr),
+        .Ok(.Pdf) => save_pdf(st_ptr, false),
+        .Ok(.PdfPreview) => save_pdf(st_ptr, true),
         .Ok(.Autosave(text)) => write_autosave(st_ptr, text),
         .Ok(.Restore) => restore_autosave(st_ptr),
         .Ok(.ClearAutosave) => clear_autosave_file(st_ptr),
@@ -714,14 +814,27 @@ priv fn handle_web_message(st_ptr: u64, msg: str)
 
 @c_fn("neromath_on_pdf_done")
 pub fn on_pdf_done(this: u64, hr: i32, ok: i32) -> i32 {
-    provide { std.Unsafe, neromath.com.ComCall } {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
         let st_ptr = neromath.com.handler_ctx(this)
         if st_ptr != 0 {
             let st = read_state(st_ptr)
-            if st.closing == 0 {
+            let path = if st.preview_path_ptr != 0 { neromath.win32.read_wide_ptr(st.preview_path_ptr, 520) } else { "" }
+            write_state(st_ptr, HostState { pdf_busy: 0, preview_path_ptr: 0, ..st })
+            neromath.win32.heap_dealloc(st.preview_path_ptr)
+            if st.closing == 0 && st.close_requested == 0 {
                 if neromath.com.succeeded(hr) && ok != 0 {
-                    reply_web(st_ptr, "ok|PDF esportato.")
+                    if path.is_empty() {
+                        reply_web(st_ptr, "ok|PDF esportato.")
+                    } else {
+                        let opened = neromath.win32.Win32.shell_execute_w(
+                            dialog_owner(st), neromath.win32.to_wide_nul("open"), neromath.win32.to_wide_nul(path), 0, 0, neromath.win32.SW_SHOW,
+                        )
+                        if opened > 32 { reply_web(st_ptr, "ok|Anteprima PDF aperta.") } else {
+                            reply_web(st_ptr, "error|Anteprima PDF creata localmente; impossibile aprire il visualizzatore predefinito.")
+                        }
+                    }
                 } else {
+                    if !path.is_empty() { let _ = neromath.win32.Win32.delete_file_w(neromath.win32.to_wide_nul(path)) }
                     reply_web(st_ptr, "error|Esportazione PDF non riuscita.")
                 }
             }

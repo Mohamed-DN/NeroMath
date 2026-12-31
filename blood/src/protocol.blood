@@ -17,12 +17,17 @@ pub enum Request {
     Expand
     /// Save the editable worksheet (`.nmath` JSON).
     SaveProject(str)
+    SaveAs(str)
+    NewProject
+    LoadAccepted
+    LoadRejected
     /// Ask the user for a `.nmath` file and send it back.
     LoadProject
     /// Save the Markdown export.
     SaveMarkdown(str)
     /// Print the worksheet to an A4 PDF.
     Pdf
+    PdfPreview
     /// Write a snapshot to the autosave slot.
     Autosave(str)
     /// Ask for the autosave slot contents.
@@ -61,6 +66,11 @@ pub fn parse(msg: str) -> Result<Request, Refusal> {
         "theme" => .Ok(.Theme),
         "expand" => .Ok(.Expand),
         "saveproject" => .Ok(.SaveProject(text)),
+        "saveas" => .Ok(.SaveAs(text)),
+        "newproject" => if text == "1" { .Ok(.NewProject) } else { .Err(.Malformed) },
+        "loadaccepted" => if text == "1" { .Ok(.LoadAccepted) } else { .Err(.Malformed) },
+        "loadrejected" => if text == "1" { .Ok(.LoadRejected) } else { .Err(.Malformed) },
+        "pdfpreview" => if text == "1" { .Ok(.PdfPreview) } else { .Err(.Malformed) },
         "loadproject" => .Ok(.LoadProject),
         "save" => .Ok(.SaveMarkdown(text)),
         "pdf" => .Ok(.Pdf),
@@ -190,4 +200,15 @@ test "computes the dock growth" {
 test "standalone close only accepts explicit acknowledgement" {
     assert parse("standaloneclose|ack") == .Ok(.AppCloseAck)
     assert parse("standaloneclose|request") == .Err(.Malformed)
+}
+
+test "document identity and preview requests are explicit" {
+    assert parse("newproject|1") == .Ok(.NewProject)
+    assert parse("saveas|{}") == .Ok(.SaveAs("{}"))
+    assert parse("loadaccepted|1") == .Ok(.LoadAccepted)
+    assert parse("loadrejected|1") == .Ok(.LoadRejected)
+    assert parse("pdfpreview|1") == .Ok(.PdfPreview)
+    assert parse("newproject|C:\\secret") == .Err(.Malformed)
+    assert parse("loadaccepted|C:\\secret") == .Err(.Malformed)
+    assert parse("pdfpreview|C:\\secret") == .Err(.Malformed)
 }

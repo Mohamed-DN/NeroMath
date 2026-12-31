@@ -18,6 +18,9 @@ bridge.addEventListener("message", ({ data }) => {
         stage = "autosave";
         bridge.postMessage("autosave|" + sheet);
     } else if (stage === "autosave" && data === "autosaved|1") {
+        stage = "new";
+        bridge.postMessage("newproject|1");
+    } else if (stage === "new" && data === "projectname|") {
         stage = "done";
         document.title = "Standalone native QA ready";
     }

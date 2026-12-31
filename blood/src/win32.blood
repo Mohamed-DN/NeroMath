@@ -42,6 +42,7 @@ pub const INVALID_HANDLE_VALUE: u64 = 0xFFFF_FFFF_FFFF_FFFF
 pub const GENERIC_READ: u32 = 0x8000_0000
 pub const GENERIC_WRITE: u32 = 0x4000_0000
 pub const FILE_SHARE_READ: u32 = 0x0000_0001
+pub const CREATE_NEW: u32 = 1
 pub const CREATE_ALWAYS: u32 = 2
 pub const OPEN_EXISTING: u32 = 3
 pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080
@@ -318,6 +319,7 @@ pub extern service Win32 {
     ) -> u64 = "CreateFileW";
     fn read_file(handle: u64, @ptr mut buf: [u8], to_read: u32, mut read: u32, ov: u64) -> i32 = "ReadFile";
     fn write_file(handle: u64, @ptr buf: [u8], to_write: u32, mut written: u32, ov: u64) -> i32 = "WriteFile";
+    fn flush_file_buffers(handle: u64) -> i32 = "FlushFileBuffers";
     fn close_handle(handle: u64) -> i32 = "CloseHandle";
     fn get_file_size_ex(handle: u64, mut size: i64) -> i32 = "GetFileSizeEx";
     fn move_file_ex_w(@ptr src: [u16], @ptr dst: [u16], flags: u32) -> i32 = "MoveFileExW";
@@ -338,6 +340,7 @@ pub extern service Win32 {
     fn get_open_file_name_w(mut ofn: OpenFileNameW) -> i32 = "GetOpenFileNameW";
 
     // shell32 / ole32
+    fn shell_execute_w(hwnd: u64, @ptr verb: [u16], @ptr path: [u16], params: u64, dir: u64, show: i32) -> u64 = "ShellExecuteW";
     fn sh_get_known_folder_path(rfid: Guid, flags: u32, token: u64, mut out_ptr: u64) -> i32 = "SHGetKnownFolderPath";
     fn co_initialize_ex(reserved: u64, coinit: u32) -> i32 = "CoInitializeEx";
     fn co_uninitialize() = "CoUninitialize";
@@ -449,15 +452,15 @@ pub fn path_exists(path: str) -> bool needs { Win32 } {
 
 /// Writes UTF-8 bytes atomically via a `.tmp` sibling and `MoveFileExW`.
 pub fn write_utf8_atomic(path: str, content: str) -> bool needs { Win32 } {
-    let pid = Win32.get_current_process_id()
-    let tmp = "$path.$pid.tmp"
+    let nonce = new_draft_name()
+    let tmp = "$path.$nonce.tmp"
     let w_tmp = to_wide_nul(tmp)
     let h = Win32.create_file_w(
         w_tmp,
         GENERIC_WRITE,
         0,
         0,
-        CREATE_ALWAYS,
+        CREATE_NEW,
         FILE_ATTRIBUTE_NORMAL,
         0,
     )
@@ -475,6 +478,7 @@ pub fn write_utf8_atomic(path: str, content: str) -> bool needs { Win32 } {
         }
         offset += written.to_u64()
     }
+    if ok && Win32.flush_file_buffers(h) == 0 { ok = false }
     let _ = Win32.close_handle(h)
     if !ok {
         let _ = Win32.delete_file_w(w_tmp)

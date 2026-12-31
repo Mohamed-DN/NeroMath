@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$Preview)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $dist = Join-Path $PWD 'dist-standalone\NeroMath'
@@ -69,6 +69,21 @@ try{
     New-Item -ItemType Directory -Force "$fixture\assets",$data | Out-Null
     Copy-Item -LiteralPath "$dist\NeroMath.exe" -Destination "$fixture\NeroMath.exe"
     Copy-Item -LiteralPath qa\standalone-fixture\index.html,qa\standalone-fixture\standalone-bridge.js -Destination "$fixture\assets"
+    # Opt-in preview exercises ShellExecuteW on a synthetic PDF only. Do not
+    # run this flag in unattended CI where the default viewer may be absent.
+    if($Preview){
+        $bridge=Join-Path $fixture 'assets\standalone-bridge.js'
+        Add-Content -LiteralPath $bridge @"
+bridge.addEventListener("message", ({ data }) => {
+    if (data === "projectname|") bridge.postMessage("pdfpreview|1");
+    if (typeof data === "string" && (data === "ok|Anteprima PDF aperta." ||
+        data.startsWith("error|Anteprima PDF creata localmente;"))) {
+        document.title = "Standalone preview QA ready: " + data;
+    }
+});
+"@
+    }
+    $expectedTitle=if($Preview){'Standalone preview QA ready'}else{'Standalone native QA ready'}
     $h=[IntPtr]::Zero
     $old=$env:NEROMATH_DATA_DIR
     try {
@@ -82,8 +97,19 @@ try{
     } 'standalone fixture HWND'
     Wait-Until {
         $r=[NeroMathStandaloneQAWin]::FindRenderer($h)
-        if($r -ne [IntPtr]::Zero -and [NeroMathStandaloneQAWin]::Text($r) -eq 'Standalone native QA ready'){$true}
+        if($r -ne [IntPtr]::Zero -and [NeroMathStandaloneQAWin]::Text($r).StartsWith($expectedTitle)){$true}
     } 'actual native app-mode bridge and small autosave' | Out-Null
+    if($Preview){
+        $pdfs=@(Get-ChildItem -LiteralPath "$data\previews" -Filter 'anteprima.pdf' -File -Recurse)
+        if($pdfs.Count -ne 1){throw 'Unique local preview PDF not generated.'}
+        $pdf=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($pdfs[0].FullName))
+        if(!$pdf.StartsWith('%PDF-')){throw 'Preview file is not a PDF.'}
+        if($pdf -notmatch '/MediaBox\s*\[\s*0\s+0\s+(594|595|596)(?:\.\d+)?\s+(841|842)(?:\.\d+)?\s*\]'){
+            throw 'Preview PDF does not have an A4 MediaBox.'
+        }
+        Write-Host ('Actual native A4 preview PDF verified: ' + $pdfs[0].Length + ' bytes')
+        Write-Host ([NeroMathStandaloneQAWin]::Text([NeroMathStandaloneQAWin]::FindRenderer($h)))
+    }
     $drafts=@(Get-ChildItem -LiteralPath "$data\drafts" -Filter 'draft-*.nmath' -File)
     if($drafts.Count -ne 1 -or (Get-Content -Raw -LiteralPath $drafts[0].FullName) -notmatch 'Native standalone QA'){
         throw 'Initial synthetic draft not stored by the native host.'
