@@ -1,4 +1,4 @@
-name: Windows Blood build and QA
+name: Build and verify NeroMath editions
 on:
   push:
   pull_request:
@@ -8,8 +8,8 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - name: Install Blood 0.0.28
@@ -17,21 +17,38 @@ jobs:
         run: |
           Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/anomalyco/blood/c3b7430d145ebedb7248e0b92a86780d14c8c211/tools/install/install.ps1 -OutFile install-blood.ps1
           pwsh -File install-blood.ps1 -Version 0.0.28 -ExpectedSha256 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b
-      - name: Build Blood DLL, run Blood tests and bundle editor
+      - name: Build Blood DLL and shared editor
         shell: powershell
         run: .\build.ps1
       - name: Install pinned QA dependencies
         run: npm ci --prefix qa --ignore-scripts --no-audit --no-fund
       - name: Test editor in Edge
+        shell: powershell
         run: |
           node qa/word-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node qa/continuous-writing.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node qa/worksheet-validation.cjs
-      - name: Run native Blood DLL and PDF QA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native Blood DLL and PDF QA
         shell: cmd
         run: qa-native.cmd
-      - name: Upload Windows plugin
-        uses: actions/upload-artifact@v4
+      - name: Build portable standalone Windows application
+        shell: powershell
+        run: .\build-standalone.ps1 -SkipPluginBuild
+      - name: Verify standalone shared controls and close recovery
+        run: node qa/standalone-adapter.cjs
+      - name: Build VS Code extension and run host unit tests
+        shell: powershell
+        run: .\package-vscode.ps1
+      - name: Test VS Code A4 printable export
+        run: node vscode-extension/test/print-smoke.cjs
+      - name: Package all editions and verify common asset hashes
+        shell: powershell
+        run: .\package-editions.ps1
+      - name: Upload all edition ZIPs, VSIX, and checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: NeroMath-windows-x64
-          path: dist-v06/NeroMath
+          name: NeroMath-all-editions
+          path: release/
