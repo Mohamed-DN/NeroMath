@@ -5,6 +5,10 @@ namespace neromath.win32
 
 pub const WM_SIZE: u32 = 0x0005
 pub const WM_CLOSE: u32 = 0x0010
+pub const WM_DESTROY: u32 = 0x0002
+pub const WM_TIMER: u32 = 0x0113
+pub const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000
+pub const CW_USEDEFAULT: i32 = -2147483648
 pub const WM_APP_MSG: u32 = 0x8000 + 42
 pub const HWND_MESSAGE: u64 = 0xFFFF_FFFF_FFFF_FFFD
 pub const GWLP_USERDATA: i32 = -21
@@ -89,6 +93,20 @@ pub const FOLDERID_LOCAL_APP_DATA: Guid = Guid {
     hi: 0x9170_157F_8E7B_559Du64,
 }
 
+/// Win64 MSG for the standalone STA message pump.
+@repr(C)
+@derive(Copy)
+pub struct AppMessage {
+    pub hwnd: u64
+    pub message: u32
+    pub pad0: u32
+    pub wparam: u64
+    pub lparam: i64
+    pub time: u32
+    pub pt_x: i32
+    pub pt_y: i32
+    pub pad1: u32
+}
 @repr(C)
 @derive(Copy)
 pub struct Rect {
@@ -253,6 +271,12 @@ pub extern service Win32 {
     fn get_window_long_ptr_w(hwnd: u64, index: i32) -> u64 = "GetWindowLongPtrW";
     fn set_window_long_ptr_w(hwnd: u64, index: i32, value: u64) -> u64 = "SetWindowLongPtrW";
     fn destroy_window(hwnd: u64) -> i32 = "DestroyWindow";
+    fn get_message_w(mut msg: AppMessage, hwnd: u64, min: u32, max: u32) -> i32 = "GetMessageW";
+    fn translate_message(msg: AppMessage) -> i32 = "TranslateMessage";
+    fn dispatch_message_w(msg: AppMessage) -> i64 = "DispatchMessageW";
+    fn post_quit_message(code: i32) = "PostQuitMessage";
+    fn set_timer(hwnd: u64, id: u64, elapse: u32, cb: u64) -> u64 = "SetTimer";
+    fn kill_timer(hwnd: u64, id: u64) -> i32 = "KillTimer";
     fn get_client_rect(hwnd: u64, mut rc: Rect) -> i32 = "GetClientRect";
     fn get_window_rect(hwnd: u64, mut rc: Rect) -> i32 = "GetWindowRect";
     fn move_window(hwnd: u64, x: i32, y: i32, w: i32, h: i32, repaint: i32) -> i32 = "MoveWindow";

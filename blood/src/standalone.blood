@@ -1,0 +1,8 @@
+/// Windows x64 standalone executable entry point.
+namespace neromath.standalone
+
+pub fn main() -> u8 {
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, neromath.host.HostSyms } {
+        neromath.host.run_standalone()
+    }
+}

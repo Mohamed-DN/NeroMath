@@ -31,6 +31,8 @@ pub enum Request {
     ClearAutosave
     PickDraft
     DiscardDraft(str)
+    /// Standalone editor has flushed its pending draft for app close.
+    AppCloseAck
     /// Insert text into the active Scintilla document.
     Insert(str)
 }
@@ -67,6 +69,7 @@ pub fn parse(msg: str) -> Result<Request, Refusal> {
         "clearautosave" => .Ok(.ClearAutosave),
         "pickdraft" => .Ok(.PickDraft),
         "discarddraft" => .Ok(.DiscardDraft(text)),
+        "standaloneclose" => if text == "ack" { .Ok(.AppCloseAck) } else { .Err(.Malformed) },
         "sheet" => .Ok(.Insert("\r\n$text\r\n")),
         "block" => .Ok(.Insert("\r\n$$$$\r\n$text\r\n$$$$\r\n")),
         "inline" => .Ok(.Insert("$$$text$$")),
@@ -182,4 +185,9 @@ test "computes the dock growth" {
     assert dock_offset(1000, 680) == 0
     assert dock_offset(200, 10) == 0
     assert dock_offset(500, 100) == 230
+}
+
+test "standalone close only accepts explicit acknowledgement" {
+    assert parse("standaloneclose|ack") == .Ok(.AppCloseAck)
+    assert parse("standaloneclose|request") == .Err(.Malformed)
 }
