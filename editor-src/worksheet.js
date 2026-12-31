@@ -1,3 +1,5 @@
+import {validateImage,MAX_IMAGE_COUNT} from "./image.js";
+import {validateTableCell,MAX_TABLE_ROWS,checkTableLayout} from "./tables.js";
 /** Shared .nmath decoder. Validate and normalize before touching the current view.
  * The same schema is used by every host; all limits are deliberately bounded.
  */
@@ -45,16 +47,23 @@ function migrateV1(data,uid,err) {
   return {type:"doc",content:blocks.length?blocks:[{type:"paragraph"}]};
 }
 
-function validateTree(root,schema,uid,err) {
+function validateTree(root,schema,uid,err,version) {
   if (!record(root) || root.type !== "doc") throw new Error(err.invalidFmt);
-  const stack = [{node:root,depth:0}];
-  let count = 0;
+  const stack = [{node:root,depth:0,inTable:false}];
+  let count = 0,images=0;
   const formulaAttrs = [];
   const reservedIds = new Set();
   while (stack.length) {
-    const {node,depth} = stack.pop();
+    const {node,depth,inTable} = stack.pop();
     if (++count > MAX_NODES || depth > MAX_DEPTH) throw new Error(err.tooLarge);
     if (!record(node) || typeof node.type !== "string" || !own(schema.nodes,node.type)) throw new Error(err.invalidFmt);
+    if (["table","table_row","table_header","table_cell","image","graph"].includes(node.type)&&version!==3)throw new Error(err.invalidFmt);
+    if(node.type==="table"&&(inTable||!Array.isArray(node.content)||node.content.length>MAX_TABLE_ROWS))throw new Error(err.invalidFmt);
+    if(node.type==="table_cell"||node.type==="table_header"){try{validateTableCell(node);}catch{throw new Error(err.invalidFmt);}}
+    if(node.type==="image"){
+      if(++images>MAX_IMAGE_COUNT)throw new Error(err.tooLarge);
+      try{validateImage(node.attrs);}catch{throw new Error(err.invalidFmt);}
+    }
     if (depth && node.type === "doc") throw new Error(err.invalidFmt);
     if (node.attrs !== undefined && !record(node.attrs)) throw new Error(err.invalidFmt);
     if (node.type === "heading") {
@@ -82,7 +91,7 @@ function validateTree(root,schema,uid,err) {
     }
     if (node.content !== undefined) {
       if (!Array.isArray(node.content)||node.content.length>MAX_NODES||stack.length+count+node.content.length>MAX_NODES)throw new Error(err.tooLarge);
-      for(let i=node.content.length-1;i>=0;i--)stack.push({node:node.content[i],depth:depth+1});
+      for(let i=node.content.length-1;i>=0;i--)stack.push({node:node.content[i],depth:depth+1,inTable:inTable||node.type==="table"});
     }
   }
   const seen=new Set();
@@ -102,9 +111,9 @@ export function decodeWorksheet(raw,schema,uid,err) {
   let data;
   try {data=JSON.parse(raw.replace(/^\uFEFF/,""));} catch {throw new Error(err.invalidFmt);}
   if(!record(data))throw new Error(err.invalidFmt);
-  const root=data.version===2?data.doc:data.version===1?migrateV1(data,uid,err):null;
-  validateTree(root,schema,uid,err);
+  const root=(data.version===2||data.version===3)?data.doc:data.version===1?migrateV1(data,uid,err):null;
+  validateTree(root,schema,uid,err,data.version);
   let doc;
-  try {doc=schema.nodeFromJSON(root);doc.check();} catch {throw new Error(err.invalidFmt);}
+  try {doc=schema.nodeFromJSON(root);doc.check();checkTableLayout(doc);} catch {throw new Error(err.invalidFmt);}
   return doc;
 }

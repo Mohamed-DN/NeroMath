@@ -39,9 +39,23 @@ function childrenOf(node) {
   return children;
 }
 
+function escapeHtml(text){
+  return String(text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function markdownTable(node,incompleteError){
+  const blocks=childrenOf(node).map(row=>"<tr>"+childrenOf(row).map(cell=>{
+    const tag=cell.type.name==="table_header"?"th":"td";
+    const attrs=(cell.attrs.colspan>1?' colspan="'+cell.attrs.colspan+'"':"")+(cell.attrs.rowspan>1?' rowspan="'+cell.attrs.rowspan+'"':"");
+    const content=childrenOf(cell).map(block=>escapeHtml(markdownNode(block,incompleteError)).replace(/\n/g,"<br>")).join("<br>");
+    return "<"+tag+attrs+">"+content+"</"+tag+">";
+  }).join("")+"</tr>");
+  return "<table><tbody>\n"+blocks.join("\n")+"\n</tbody></table>";
+}
 function markdownNode(node, incompleteError) {
   const name = node.type.name;
   switch (name) {
+    case "table": return markdownTable(node,incompleteError);
+    case "image": return '<img src="'+node.attrs.src+'" alt="'+escapeHtml(node.attrs.alt)+'" width="'+node.attrs.width+'" height="'+node.attrs.height+'">';
     case "heading": return "#".repeat(node.attrs.level) + " " + inlineText(node, incompleteError);
     case "paragraph": return inlineText(node, incompleteError);
     case "math_block": return mathMarkdown(node, incompleteError, true);
@@ -128,10 +142,20 @@ function printNode(node, viewDom) {
     return result;
   }
   if (node.type.name.startsWith("math_")) return staticMath(node, viewDom);
-  const tags = {paragraph:"p",heading:"h"+node.attrs.level,horizontal_rule:"hr",hard_break:"br",
+  if(node.type.name==="image"){
+    const img=document.createElement("img");
+    for(const key of ["src","alt","width","height"])img.setAttribute(key,node.attrs[key]);
+    return img;
+  }
+  if(node.type.name==="table"){
+    const table=document.createElement("table"),body=document.createElement("tbody");
+    node.forEach(row=>body.append(printNode(row,viewDom)));table.append(body);return table;
+  }
+  const tags = {table_row:"tr",table_header:"th",table_cell:"td",paragraph:"p",heading:"h"+node.attrs.level,horizontal_rule:"hr",hard_break:"br",
     ordered_list:"ol",bullet_list:"ul",list_item:"li",blockquote:"blockquote",code_block:"pre",doc:"div"};
   const result = document.createElement(tags[node.type.name] || "div");
   if (node.type.name === "ordered_list") result.start = node.attrs.order;
+  if(["table_cell","table_header"].includes(node.type.name)){result.colSpan=node.attrs.colspan;result.rowSpan=node.attrs.rowspan;}
   node.forEach(child => result.append(printNode(child, viewDom)));
   if (node.type.name === "paragraph" && !node.childCount) result.append(document.createElement("br"));
   return result;

@@ -477,3 +477,18 @@ button[draggable=true]:active{cursor:grabbing}
 .document-name{max-width:180px;min-width:0;color:var(--ink-muted);font:500 11.5px var(--font-ui);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;margin-right:2px}
 @media(max-width:850px){.document-name{max-width:110px}}
 .document-name[data-dirty=true]::after{content:" ●";color:var(--accent);font-size:10px}
+/* Editable worksheet tables and local raster images. */
+#table-edit[hidden],#image-alt[hidden]{display:none}
+#image-alt{max-width:180px;padding:4px 7px;border:1px solid var(--border-strong);border-radius:5px;background:var(--bg-surface);color:var(--ink)}
+.ProseMirror table,#printDocument table{border-collapse:collapse;table-layout:fixed;width:100%;margin:12px 0}
+.ProseMirror th,.ProseMirror td,#printDocument th,#printDocument td{border:1px solid #9ca3af;padding:6px;vertical-align:top;min-width:36px;overflow-wrap:anywhere}
+.ProseMirror th,#printDocument th{font-weight:600;background:#9ca3af22;text-align:left}
+.ProseMirror td p,.ProseMirror th p,#printDocument td p,#printDocument th p{margin:0}
+.ProseMirror .selectedCell{background:#9ca3af44}
+.worksheet-image,#printDocument img{display:block;max-width:100%;height:auto;margin:10px auto}
+.ProseMirror img.ProseMirror-selectednode{outline:2px solid var(--accent)}
+@media print{
+  #printDocument tr,#printDocument img{break-inside:avoid}
+  #printDocument th,#printDocument td{border:0.6pt solid #646464}
+  #printDocument img{max-height:250mm;object-fit:contain}
+}

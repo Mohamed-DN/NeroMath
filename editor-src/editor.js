@@ -11,6 +11,9 @@ import {addListNodes,wrapInList,splitListItem,liftListItem,sinkListItem} from "p
 import {baseKeymap,toggleMark,setBlockType,chainCommands} from "prosemirror-commands";
 import {keymap} from "prosemirror-keymap";
 import {history,undo,redo} from "prosemirror-history";
+import {tableEditing,isInTable,goToNextCell,addRowAfter,addColumnAfter,deleteRow,deleteColumn,deleteTable} from "prosemirror-tables";
+import {imageSpec,localImage,MAX_IMAGE_COUNT} from "./image.js";
+import {tableInsert,boundedTableCommand,safeTableNodes,checkPastedTables} from "./tables.js";
 
 const i18n={
   it:{
@@ -97,7 +100,7 @@ const mathSpec=inline=>({
   toDOM(node){return [inline?"span":"div",{"data-neromath":inline?"inline":"block","data-latex":node.attrs.latex,"data-mathid":node.attrs.id},node.attrs.latex];},
   parseDOM:[{tag:(inline?"span":"div")+"[data-neromath='"+(inline?"inline":"block")+"']",getAttrs:el=>({latex:String(el.getAttribute("data-latex")||"").slice(0,16000),id:uid()})}]
 });
-let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","block").addBefore("text","math_inline",mathSpec(true)).append({math_block:mathSpec(false)});
+let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","block").addBefore("text","math_inline",mathSpec(true)).append({math_block:mathSpec(false),image:imageSpec}).append(safeTableNodes());
 let marks=basic.spec.marks.remove("link").append({underline:{parseDOM:[{tag:"u"}],toDOM(){return ["u",0];}}});
 const schema=new Schema({nodes,marks});
 
@@ -129,7 +132,7 @@ function hasContent(doc){
     if(found)return false;
     if(n.isText&&n.text.trim())found=true;
     else if(n.type.name.startsWith("math_")&&n.attrs.latex.trim())found=true;
-    else if(n.type.name==="horizontal_rule")found=true;
+    else if(["horizontal_rule","table","image","graph"].includes(n.type.name))found=true;
   });
   return found;
 }
@@ -320,10 +323,11 @@ function makeState(doc){
         "Mod-Alt-1":setBlockType(schema.nodes.heading,{level:1}),
         "Mod-Alt-2":setBlockType(schema.nodes.heading,{level:2}),
         "Enter":chainCommands(splitListItem(schema.nodes.list_item),baseKeymap.Enter),
-        "Tab":sinkListItem(schema.nodes.list_item),
-        "Shift-Tab":liftListItem(schema.nodes.list_item)
+        "Tab":chainCommands(goToNextCell(1),sinkListItem(schema.nodes.list_item)),
+        "Shift-Tab":chainCommands(goToNextCell(-1),liftListItem(schema.nodes.list_item))
       }),
-      keymap(baseKeymap)
+      keymap(baseKeymap),
+      tableEditing()
     ]
   });
 }
@@ -351,7 +355,7 @@ function crossInlineMath(v,event){
   return true;
 }
 function createView(doc){
-  if(view){view.updateState(makeState(doc));activeMath=null;refreshCount();return;}
+  if(view){view.updateState(makeState(doc));activeMath=null;refreshCount();refreshRichTools();return;}
   view=new EditorView(document.getElementById("editor"),{
     state:makeState(doc),
     nodeViews:{
@@ -366,8 +370,10 @@ function createView(doc){
         scheduleAutosave();
       }
       if(tr.docChanged)scheduleMetrics();
+      refreshRichTools();
     },
     handleDrop,
+    handlePaste:(v,event,slice)=>{if(checkPastedTables(slice))return false;event.preventDefault();report(T().tooLarge,"error");return true;},
     handleKeyDown:crossInlineMath,
     handleDOMEvents:{
       pointerdown:(v,e)=>{if(!e.target.closest?.(".math-node"))activeMath=null;return false;},
@@ -453,11 +459,61 @@ searchBox?.addEventListener("keydown",event=>{
   }
 });
 
+const richLabels={
+  it:{table:"Tabella",image:"Immagine",addrow:"+ Riga",delrow:"− Riga",addcol:"+ Col.",delcol:"− Col.",deltable:"Elimina tabella",imageerr:"Immagine non valida o troppo grande (PNG, JPEG, WebP; max 8 MiB).",imagecount:"Massimo 5 immagini per foglio.",alt:"Testo alternativo"},
+  en:{table:"Table",image:"Image",addrow:"+ Row",delrow:"− Row",addcol:"+ Col.",delcol:"− Col.",deltable:"Delete table",imageerr:"Invalid or oversized image (PNG, JPEG, WebP; max 8 MiB).",imagecount:"Maximum 5 images per worksheet.",alt:"Alternative text"}
+};
+const richCommands={addrow:boundedTableCommand(addRowAfter,"row"),delrow:deleteRow,addcol:boundedTableCommand(addColumnAfter,"column"),delcol:deleteColumn,deltable:deleteTable};
+function refreshRichTools(){
+  if(!view)return;
+  const inTable=isInTable(view.state);
+  document.getElementById("table-edit").hidden=!inTable;
+  document.getElementById("table").disabled=inTable;
+  for(const [id,cmd] of Object.entries(richCommands))document.getElementById(id).disabled=!cmd(view.state);
+  const selected=view.state.selection.node;
+  const alt=document.getElementById("image-alt");
+  alt.hidden=selected?.type.name!=="image";
+  if(!alt.hidden&&document.activeElement!==alt)alt.value=selected.attrs.alt;
+}
+function initRichTools(){
+  const local=document.getElementById("image-file");
+  for(const [id,cmd] of Object.entries({table:tableInsert,...richCommands})){
+    const el=document.getElementById(id);
+    el.addEventListener("pointerdown",e=>e.preventDefault());
+    el.addEventListener("click",()=>run(cmd));
+  }
+  const image=document.getElementById("image");
+  image.addEventListener("pointerdown",e=>e.preventDefault());
+  image.addEventListener("click",()=>local.click());
+  local.addEventListener("change",async()=>{
+    const file=local.files?.[0];local.value="";
+    if(!file)return;
+    const startingDoc=view.state.doc;
+    try{
+      const attrs=await localImage(file);
+      if(view.state.doc!==startingDoc)return;
+      let count=0;view.state.doc.descendants(n=>{if(n.type.name==="image")count++;});
+      if(count>=MAX_IMAGE_COUNT){report(richLabels[lang].imagecount,"error");return;}
+      const tr=view.state.tr.replaceSelectionWith(schema.nodes.image.create(attrs),false);
+      if(!tr.doc.lastChild.isTextblock)tr.insert(tr.doc.content.size,schema.nodes.paragraph.create());
+      if(new TextEncoder().encode(JSON.stringify(tr.doc.toJSON())).length>MAX_HOST_BYTES-100){report(T().tooLarge,"error");return;}
+      view.dispatch(tr.scrollIntoView());activeMath=null;view.focus();
+    }catch{report(richLabels[lang].imageerr,"error");}
+  });
+  const alt=document.getElementById("image-alt");
+  alt.addEventListener("change",()=>{
+    if(view.state.selection.node?.type.name==="image"){
+      const value=alt.value.replace(/[\u0000-\u001f\u007f]/g," ").slice(0,256);
+      view.dispatch(view.state.tr.setNodeMarkup(view.state.selection.from,null,{...view.state.selection.node.attrs,alt:value}));
+    }
+  });
+  refreshRichTools();
+}
 function run(cmd){activeMath=null;if(cmd(view.state,view.dispatch,view))view.focus();}
 
 function markdown(){return serializeMarkdown(view.state.doc,T().incompleteErr);}
 
-function project(){return {version:2,doc:view.state.doc.toJSON()};}
+function project(){let version=2;view.state.doc.descendants(n=>{if(["table","image","graph"].includes(n.type.name))version=3;});return {version,doc:view.state.doc.toJSON()};}
 function importProject(raw,silent=false){
   try{
     const doc=decodeWorksheet(raw,schema,uid,T());
@@ -576,6 +632,8 @@ customElements.whenDefined("math-field").then(()=>{
     storageSet(STORAGE_LANG,lang);
     document.documentElement.lang=lang;
     const t=T();
+    for(const id of ["table","image",...Object.keys(richCommands)]){const el=document.getElementById(id);el.textContent=richLabels[lang][id];el.setAttribute("aria-label",el.textContent);}
+    const alt=document.getElementById("image-alt");alt.placeholder=richLabels[lang].alt;alt.setAttribute("aria-label",richLabels[lang].alt);
     const textMap={
       newproject:lang==="it"?"Nuovo":"New",loadproject:t.loadproject,saveproject:t.saveproject,saveas:lang==="it"?"Salva con nome":"Save As",save:t.save,pdf:t.pdf,pdfpreview:lang==="it"?"Anteprima":"Preview",sheet:t.sheet,expand:t.expand,
       "lbl-theme":t.lblTheme,"lbl-zoom":t.lblZoom,"lbl-lang":t.lblLang,
@@ -629,6 +687,7 @@ customElements.whenDefined("math-field").then(()=>{
   }
 
   createView();
+  initRichTools();
   const savedLang=storageGet(STORAGE_LANG);
   applyLang(savedLang==="en"?"en":"it");
 

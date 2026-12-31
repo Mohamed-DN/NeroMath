@@ -60,6 +60,19 @@
         <button id="mathinline" type="button" class="chip-btn math-chip" draggable="true" title="Formula in linea (Ctrl+M)"><span class="chip-sig" aria-hidden="true">x</span><span class="btn-label">Formula in linea</span></button>
         <button id="mathblock" type="button" class="chip-btn math-chip" draggable="true" title="Formula centrata (Ctrl+Shift+M)"><span class="chip-sig" aria-hidden="true">∫</span><span class="btn-label">Formula centrata</span></button>
       </div>
+      <div class="insert-group" aria-label="Contenuto">
+        <button id="table" type="button" class="chip-btn">Tabella</button>
+        <button id="image" type="button" class="chip-btn">Immagine</button>
+        <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+      <div id="table-edit" class="insert-group" hidden>
+        <button id="addrow" type="button" class="chip-btn">+ Riga</button>
+        <button id="delrow" type="button" class="chip-btn">− Riga</button>
+        <button id="addcol" type="button" class="chip-btn">+ Col.</button>
+        <button id="delcol" type="button" class="chip-btn">− Col.</button>
+        <button id="deltable" type="button" class="chip-btn">Elimina tabella</button>
+      </div>
+      <input id="image-alt" type="text" maxlength="256" placeholder="Testo alternativo" aria-label="Testo alternativo" hidden>
       <button id="keyboard" type="button" class="tool-btn kb-toggle" aria-controls="keypanel" aria-expanded="false" aria-pressed="false" title="Tastiera (Ctrl+Shift+K)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4 9.5h8"/></svg><span class="btn-label">Tastiera</span></button>
     </div>
 
