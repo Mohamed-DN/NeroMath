@@ -101,11 +101,13 @@ console.log("DRAG FORMULA AT EXACT TEXT CARET: OK");
  await page.evaluate(()=>window.__messages.length=0);
  const snapshot=await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2"));
  assert.ok(snapshot.includes("Keep this draft"));
+ page.once("dialog",d=>d.accept());await page.locator("#loadproject").click();
  await page.evaluate(()=>window.__nativeReply("load|{invalid-json"));
  assert.equal(await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2")),snapshot);
  assert.ok((await page.locator(".ProseMirror").textContent()).includes("Keep this draft"));
  assert.ok(!(await page.evaluate(()=>window.__messages.includes("clearautosave|1"))));
  // A successful open, in contrast, clears the previous recovery slot.
+ page.once("dialog",d=>d.accept());await page.locator("#loadproject").click();
  await page.evaluate(()=>window.__nativeReply("load|"+JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"New valid file"}]}]}})));
  assert.equal(await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2")),null);
  assert.ok(await page.evaluate(()=>window.__messages.includes("clearautosave|1")));

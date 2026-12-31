@@ -1,3 +1,5 @@
+import {validatePlot} from "./plot.js";
+import {MAX_GRAPHS} from "./graph.js";
 import {validateImage,MAX_IMAGE_COUNT} from "./image.js";
 import {validateTableCell,MAX_TABLE_ROWS,checkTableLayout} from "./tables.js";
 /** Shared .nmath decoder. Validate and normalize before touching the current view.
@@ -50,7 +52,7 @@ function migrateV1(data,uid,err) {
 function validateTree(root,schema,uid,err,version) {
   if (!record(root) || root.type !== "doc") throw new Error(err.invalidFmt);
   const stack = [{node:root,depth:0,inTable:false}];
-  let count = 0,images=0;
+  let count = 0,images=0,graphs=0;
   const formulaAttrs = [];
   const reservedIds = new Set();
   while (stack.length) {
@@ -60,6 +62,10 @@ function validateTree(root,schema,uid,err,version) {
     if (["table","table_row","table_header","table_cell","image","graph"].includes(node.type)&&version!==3)throw new Error(err.invalidFmt);
     if(node.type==="table"&&(inTable||!Array.isArray(node.content)||node.content.length>MAX_TABLE_ROWS))throw new Error(err.invalidFmt);
     if(node.type==="table_cell"||node.type==="table_header"){try{validateTableCell(node);}catch{throw new Error(err.invalidFmt);}}
+    if(node.type==="graph"){
+      if(++graphs>MAX_GRAPHS)throw new Error(err.tooLarge);
+      try{node.attrs=validatePlot(node.attrs);}catch{throw new Error(err.invalidFmt);}
+    }
     if(node.type==="image"){
       if(++images>MAX_IMAGE_COUNT)throw new Error(err.tooLarge);
       try{validateImage(node.attrs);}catch{throw new Error(err.invalidFmt);}

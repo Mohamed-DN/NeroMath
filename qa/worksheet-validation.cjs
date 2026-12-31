@@ -137,6 +137,7 @@ const server=http.createServer((req,res)=>{
     assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),newer);
     assert.ok(await page.evaluate(()=>window.__messages.includes("loadrejected|1")));
     // Valid load with no intervening edits acknowledges native path binding.
+    await page.locator("#loadproject").click();
     await page.evaluate(d=>window.__nativeReply("load|"+JSON.stringify(d)),seed);
     assert.ok(await page.evaluate(()=>window.__messages.includes("loadaccepted|1")));
     await page.locator("#pdfpreview").click();

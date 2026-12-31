@@ -435,13 +435,13 @@ button[draggable=true]:active{cursor:grabbing}
   @page{size:A4;margin:18mm}
   body{background:white!important;color:#111!important;display:block!important;height:auto!important;overflow:visible!important}
   .workspace,#workarea,#canvas,.statusline,.page-guides{display:none!important}
-  #printDocument{display:block;color:#111;font:12pt/1.45 "Times New Roman",serif}
-  #printDocument p{margin:0 0 7pt;min-height:1em;white-space:pre-wrap;overflow-wrap:anywhere}
-  #printDocument h1{font-size:19pt;margin:0 0 10pt}
-  #printDocument h2{font-size:15pt;margin:12pt 0 6pt}
-  #printDocument hr{border:0;border-top:.7pt solid #222;margin:12pt 0}
+  #printDocument{display:block;color:#111;font:16px/1.55 var(--font-doc)}
+  #printDocument p{margin:0 0 8px;min-height:1.5em;white-space:pre-wrap;overflow-wrap:anywhere}
+  #printDocument h1{font-size:24px;margin:12px 0 8px;font-weight:700;letter-spacing:-0.01em;break-after:avoid}
+  #printDocument h2{font-size:19.5px;margin:12px 0 6px;font-weight:700;break-after:avoid}
+  #printDocument hr{border:0;border-top:1px solid #222;margin:16px 0}
   .static-inline{display:inline;vertical-align:middle}
-  .static-block{display:block;text-align:center;margin:10pt 0;break-inside:avoid;font-size:16pt}
+  .static-block{display:block;text-align:center;margin:9px 0;break-inside:avoid;font-size:23px}
   #printDocument pre{white-space:pre-wrap;font:10pt Consolas,monospace}
   #printDocument li p{margin:0}
 }
@@ -492,3 +492,22 @@ button[draggable=true]:active{cursor:grabbing}
   #printDocument th,#printDocument td{border:0.6pt solid #646464}
   #printDocument img{max-height:250mm;object-fit:contain}
 }
+
+#graph-edit[hidden],#graph-preview-image[hidden]{display:none}
+#graph-dialog{width:min(580px,calc(100vw - 32px));max-height:calc(100dvh - 28px);overflow:auto;border:1px solid var(--border-strong);border-radius:8px;background:var(--bg-surface);color:var(--ink);padding:16px;box-shadow:0 10px 32px #0003}
+#graph-dialog::backdrop{background:#0005}
+#graph-form{display:grid;gap:8px}
+#graph-form h2{font-size:17px;margin:0 0 6px;font-weight:650}
+#graph-form input{width:100%;padding:6px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--ink);font:inherit}
+#graph-form #graph-expr{font-family:var(--font-mono)}
+.graph-ranges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#graph-hint{color:var(--ink-muted)}
+#graph-error{color:var(--danger);min-height:1.2em}
+#graph-preview-image{width:100%;height:auto;border:1px solid var(--border)}
+.graph-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.worksheet-graph{margin:12px 0;text-align:center;max-width:100%}
+.worksheet-graph img{display:block;max-width:100%;height:auto;margin:auto}
+.worksheet-graph figcaption,.graph-caption{margin-top:5px;font:12px/1.3 var(--font-doc);text-align:center;overflow-wrap:anywhere}
+.ProseMirror .worksheet-graph.ProseMirror-selectednode{outline:2px solid var(--accent)}
+@media(max-width:500px){.graph-ranges{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{#graph-dialog{display:none!important}.worksheet-graph{break-inside:avoid}}

@@ -1,3 +1,4 @@
+import {graphRaster,graphCaption} from "./graph.js";
 /** Worksheet output. The Markdown path uses the document model; PDF uses an
  * allowlisted MathML tree rendered from the current MathLive node views. */
 
@@ -55,6 +56,7 @@ function markdownNode(node, incompleteError) {
   const name = node.type.name;
   switch (name) {
     case "table": return markdownTable(node,incompleteError);
+    case "graph": return '<img src="'+graphRaster(node.attrs)+'" alt="Function graph" width="800" height="480">'+"\n\n"+graphCaption(node.attrs).replace(/[<>]/g,c=>c==="<"?"&lt;":"&gt;");
     case "image": return '<img src="'+node.attrs.src+'" alt="'+escapeHtml(node.attrs.alt)+'" width="'+node.attrs.width+'" height="'+node.attrs.height+'">';
     case "heading": return "#".repeat(node.attrs.level) + " " + inlineText(node, incompleteError);
     case "paragraph": return inlineText(node, incompleteError);
@@ -142,6 +144,11 @@ function printNode(node, viewDom) {
     return result;
   }
   if (node.type.name.startsWith("math_")) return staticMath(node, viewDom);
+  if(node.type.name==="graph"){
+    const container=document.createElement("div");container.className="worksheet-graph";
+    const img=document.createElement("img");img.src=graphRaster(node.attrs);img.alt=graphCaption(node.attrs);img.width=800;img.height=480;
+    const label=document.createElement("p");label.className="graph-caption";label.textContent=graphCaption(node.attrs);container.append(img,label);return container;
+  }
   if(node.type.name==="image"){
     const img=document.createElement("img");
     for(const key of ["src","alt","width","height"])img.setAttribute(key,node.attrs[key]);

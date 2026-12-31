@@ -63,6 +63,8 @@
       <div class="insert-group" aria-label="Contenuto">
         <button id="table" type="button" class="chip-btn">Tabella</button>
         <button id="image" type="button" class="chip-btn">Immagine</button>
+        <button id="graph" type="button" class="chip-btn">Grafico</button>
+        <button id="graph-edit" type="button" class="chip-btn" hidden>Modifica grafico</button>
         <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
       </div>
       <div id="table-edit" class="insert-group" hidden>
@@ -117,5 +119,26 @@
   </footer>
 
   <article id="printDocument" aria-hidden="true"></article>
+  <dialog id="graph-dialog" aria-labelledby="graph-title">
+    <form id="graph-form" method="dialog">
+      <h2 id="graph-title">Grafico di funzione</h2>
+      <label id="graph-expr-label" for="graph-expr">Funzione f(x)</label>
+      <input id="graph-expr" type="text" value="x^2" maxlength="256" autocomplete="off" spellcheck="false" required>
+      <small id="graph-hint">Usa * per moltiplicare: 2*x. Angoli in radianti.</small>
+      <div class="graph-ranges">
+        <label>x min<input id="graph-xmin" type="number" step="any" value="-10" required></label>
+        <label>x max<input id="graph-xmax" type="number" step="any" value="10" required></label>
+        <label>y min<input id="graph-ymin" type="number" step="any" value="-10" required></label>
+        <label>y max<input id="graph-ymax" type="number" step="any" value="10" required></label>
+      </div>
+      <div id="graph-error" role="alert"></div>
+      <img id="graph-preview-image" alt="Grafico di anteprima" hidden>
+      <div class="graph-actions">
+        <button type="button" id="graph-cancel">Annulla</button>
+        <button type="button" id="graph-render">Anteprima grafico</button>
+        <button type="submit" id="graph-insert" class="primary">Inserisci</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

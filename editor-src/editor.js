@@ -1,3 +1,5 @@
+import {graphSpec,graphRaster,MAX_GRAPHS} from "./graph.js";
+import {validatePlot} from "./plot.js";
 import {decodeWorksheet} from "./worksheet.js";
 import {serializeMarkdown,renderPrintDocument} from "./export.js";
 import {groups} from "./palette.js";
@@ -100,7 +102,7 @@ const mathSpec=inline=>({
   toDOM(node){return [inline?"span":"div",{"data-neromath":inline?"inline":"block","data-latex":node.attrs.latex,"data-mathid":node.attrs.id},node.attrs.latex];},
   parseDOM:[{tag:(inline?"span":"div")+"[data-neromath='"+(inline?"inline":"block")+"']",getAttrs:el=>({latex:String(el.getAttribute("data-latex")||"").slice(0,16000),id:uid()})}]
 });
-let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","block").addBefore("text","math_inline",mathSpec(true)).append({math_block:mathSpec(false),image:imageSpec}).append(safeTableNodes());
+let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","block").addBefore("text","math_inline",mathSpec(true)).append({math_block:mathSpec(false),image:imageSpec,graph:graphSpec}).append(safeTableNodes());
 let marks=basic.spec.marks.remove("link").append({underline:{parseDOM:[{tag:"u"}],toDOM(){return ["u",0];}}});
 const schema=new Schema({nodes,marks});
 
@@ -144,19 +146,19 @@ function refreshPagination(){
   const ed=view.dom;
   if(!paper||!ed)return;
   const paddingPx=36*96/25.4;
-  const contentHeight=ed.scrollHeight+paddingPx;
-  const pages=Math.max(1,Math.ceil((contentHeight-2)/A4_HEIGHT_PX));
+  const usablePx=A4_HEIGHT_PX-paddingPx;
+  const pages=Math.max(1,Math.ceil((ed.scrollHeight-2)/usablePx));
   if(pages===lastPages&&lang===lastPageLang)return;
   lastPages=pages;lastPageLang=lang;
-  paper.style.minHeight=(pages*297)+"mm";
-  pagesEl.textContent=T().pages(pages);
+  paper.style.minHeight=Math.max(297,36+pages*261)+"mm";
+  pagesEl.textContent=(pages>1?"≈ ":"")+T().pages(pages);
   const guides=[];
   for(let p=2;p<=pages;p++){
     const g=document.createElement("div");
     g.className="a4-page-break";
-    g.style.top=((p-1)*297)+"mm";
+    g.style.top=(18+(p-1)*261)+"mm";
     const lbl=document.createElement("span");
-    lbl.textContent=T().pageBreak(p);
+    lbl.textContent="≈ "+T().pageBreak(p);
     g.append(lbl);
     guides.push(g);
   }
@@ -313,8 +315,8 @@ const boundedRichPlugin=new Plugin({
     if(!tr.docChanged)return true;
     try{
       checkTableLayout(tr.doc);
-      let images=0;tr.doc.descendants(n=>{if(n.type.name==="image")images++;});
-      if(images>MAX_IMAGE_COUNT)throw new Error("Too many images");
+      let images=0,graphs=0;tr.doc.descendants(n=>{if(n.type.name==="image")images++;if(n.type.name==="graph")graphs++;});
+      if(images>MAX_IMAGE_COUNT||graphs>MAX_GRAPHS)throw new Error("Too many images");
       return true;
     }catch{report(T().tooLarge,"error");return false;}
   }
@@ -485,9 +487,12 @@ function refreshRichTools(){
   const selected=view.state.selection.node;
   const alt=document.getElementById("image-alt");
   alt.hidden=selected?.type.name!=="image";
+  document.getElementById("graph").disabled=inTable;
+  document.getElementById("graph-edit").hidden=selected?.type.name!=="graph";
   if(!alt.hidden&&document.activeElement!==alt)alt.value=selected.attrs.alt;
 }
 function initRichTools(){
+  initGraphTools();
   const local=document.getElementById("image-file");
   for(const [id,cmd] of Object.entries({table:tableInsert,...richCommands})){
     const el=document.getElementById(id);
@@ -520,6 +525,61 @@ function initRichTools(){
     }
   });
   refreshRichTools();
+}
+let graphStartDoc=null,graphEditPos=null;
+function graphInput(){
+  const get=id=>document.getElementById(id).value;
+  return validatePlot({expr:get("graph-expr"),xMin:Number(get("graph-xmin")),xMax:Number(get("graph-xmax")),yMin:Number(get("graph-ymin")),yMax:Number(get("graph-ymax"))});
+}
+function localizeGraph(){
+  const it=lang==="it", labels={
+    graph:it?"Grafico":"Graph", "graph-edit":it?"Modifica grafico":"Edit graph",
+    "graph-title":it?"Grafico di funzione":"Function plot", "graph-expr-label":it?"Funzione f(x)":"Function f(x)",
+    "graph-hint":it?"Usa * per moltiplicare: 2*x. Angoli in radianti.":"Use * to multiply: 2*x. Angles in radians.",
+    "graph-cancel":it?"Annulla":"Cancel", "graph-render":it?"Anteprima grafico":"Preview graph",
+    "graph-insert":it?(graphEditPos===null?"Inserisci":"Aggiorna"):(graphEditPos===null?"Insert":"Update")
+  };
+  for(const [id,value] of Object.entries(labels)){const el=document.getElementById(id);el.textContent=value;}
+}
+function openGraph(edit=false){
+  if(!view||isInTable(view.state))return;
+  const sel=view.state.selection;
+  if(edit&&sel.node?.type.name!=="graph")return;
+  graphStartDoc=view.state.doc;
+  graphEditPos=edit?sel.from:null;
+  const a=edit?sel.node.attrs:{expr:"x^2",xMin:-10,xMax:10,yMin:-10,yMax:10};
+  for(const [id,v] of Object.entries({"graph-expr":a.expr,"graph-xmin":a.xMin,"graph-xmax":a.xMax,"graph-ymin":a.yMin,"graph-ymax":a.yMax}))document.getElementById(id).value=v;
+  document.getElementById("graph-error").textContent="";
+  document.getElementById("graph-preview-image").hidden=true;
+  localizeGraph();document.getElementById("graph-dialog").showModal();
+}
+function graphError(err){document.getElementById("graph-error").textContent=lang==="it"?"Funzione o intervallo non valido. "+err.message:err.message;}
+function initGraphTools(){
+  const dialog=document.getElementById("graph-dialog");
+  for(const id of ["graph","graph-edit"]){
+    const el=document.getElementById(id);el.addEventListener("pointerdown",e=>e.preventDefault());el.addEventListener("click",()=>openGraph(id==="graph-edit"));
+  }
+  document.getElementById("graph-cancel").addEventListener("click",()=>dialog.close());
+  document.getElementById("graph-render").addEventListener("click",()=>{
+    try{const img=document.getElementById("graph-preview-image");img.src=graphRaster(graphInput());img.hidden=false;document.getElementById("graph-error").textContent="";}
+    catch(err){graphError(err);}
+  });
+  document.getElementById("graph-form").addEventListener("submit",event=>{
+    event.preventDefault();
+    try{
+      const attrs=graphInput();
+      if(view.state.doc!==graphStartDoc)throw new Error(lang==="it"?"Il foglio è cambiato: riprova.":"Worksheet changed: try again.");
+      if(graphEditPos===null){
+        let count=0;view.state.doc.descendants(n=>{if(n.type.name==="graph")count++;});
+        if(count>=MAX_GRAPHS)throw new Error(lang==="it"?"Massimo 12 grafici per foglio.":"Maximum 12 plots per worksheet.");
+      }
+      const tr=view.state.tr;
+      if(graphEditPos===null)tr.replaceSelectionWith(schema.nodes.graph.create(attrs),false);
+      else tr.setNodeMarkup(graphEditPos,null,attrs);
+      if(!tr.doc.lastChild.isTextblock)tr.insert(tr.doc.content.size,schema.nodes.paragraph.create());
+      dialog.close();view.dispatch(tr.scrollIntoView());activeMath=null;view.focus();
+    }catch(err){graphError(err);}
+  });
 }
 function run(cmd){activeMath=null;if(cmd(view.state,view.dispatch,view))view.focus();}
 
@@ -645,7 +705,7 @@ customElements.whenDefined("math-field").then(()=>{
     document.documentElement.lang=lang;
     const t=T();
     for(const id of ["table","image",...Object.keys(richCommands)]){const el=document.getElementById(id);el.textContent=richLabels[lang][id];el.setAttribute("aria-label",el.textContent);}
-    const alt=document.getElementById("image-alt");alt.placeholder=richLabels[lang].alt;alt.setAttribute("aria-label",richLabels[lang].alt);
+    const alt=document.getElementById("image-alt");alt.placeholder=richLabels[lang].alt;alt.setAttribute("aria-label",richLabels[lang].alt);localizeGraph();
     const textMap={
       newproject:lang==="it"?"Nuovo":"New",loadproject:t.loadproject,saveproject:t.saveproject,saveas:lang==="it"?"Salva con nome":"Save As",save:t.save,pdf:t.pdf,pdfpreview:lang==="it"?"Anteprima":"Preview",sheet:t.sheet,expand:t.expand,
       "lbl-theme":t.lblTheme,"lbl-zoom":t.lblZoom,"lbl-lang":t.lblLang,
@@ -789,7 +849,7 @@ customElements.whenDefined("math-field").then(()=>{
       const text=String(e.data),i=text.indexOf("|"),state=text.slice(0,i),msg=text.slice(i+1);
       if(state==="projectname"){setDocumentName(msg);return;}
       if(state==="load"){
-        const stale=pendingOpen!==null&&pendingOpen!==JSON.stringify(project());pendingOpen=null;
+        const stale=pendingOpen!==null?pendingOpen!==JSON.stringify(project()):dirty;pendingOpen=null;
         if(stale){sendHost("loadrejected","1");report(lang==="it"?"Foglio modificato durante l'apertura: salva e riprova.":"Worksheet changed while opening; save and retry.","error");return;}
         if(importProject(msg)){recoveredDraftName="";sendHost("loadaccepted","1");clearDraft();}
         else sendHost("loadrejected","1");
@@ -805,7 +865,7 @@ customElements.whenDefined("math-field").then(()=>{
       if(state==="theme"){const [bg,fg]=msg.split("|");if(document.getElementById("theme").value==="notepad")setTheme("notepad",bg,fg);return;}
       if(state==="ok"&&msg==="Foglio modificabile salvato."){
         const snapshot=pendingSave;pendingSave=null;
-        if(snapshot!==null&&snapshot!==JSON.stringify(project())){
+        if((snapshot===null&&dirty)||(snapshot!==null&&snapshot!==JSON.stringify(project()))){
           dirty=true;updateDocumentName();runAutosave();
           report(lang==="it"?"File salvato; le modifiche successive restano da salvare.":"File saved; later edits remain unsaved.","success");return;
         }
@@ -813,6 +873,8 @@ customElements.whenDefined("math-field").then(()=>{
         if(recoveredDraftName){sendHost("discarddraft",recoveredDraftName);recoveredDraftName="";}
         clearDraft();
       }
+      if(state==="downloaded"){pendingSave=null;report(msg,"success");return;}
+      if(state==="cancelled"){pendingSave=null;if(pendingOpen!==null){pendingOpen=null;sendHost("loadrejected","1");}report(msg);return;}
       if(state==="error"){
         if(pendingOpen!==null){pendingOpen=null;sendHost("loadrejected","1");}
         pendingSave=null;
