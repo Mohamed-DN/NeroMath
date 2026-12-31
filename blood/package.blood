@@ -11,6 +11,7 @@ Package {
             "neromath_*",
             "MessageBoxW", "SendMessageW", "PostMessageW", "CreateWindowExW", "DefWindowProcW",
             "RegisterClassExW", "SetWindowLongPtrW", "GetWindowLongPtrW", "GetClientRect",
+            "FindWindowExW", "GetWindowThreadProcessId",
             "MoveWindow", "ShowWindow", "SetWindowTextW", "DestroyWindow", "IsWindow",
             "GetAncestor", "GetWindowRect", "EnumChildWindows", "GetClassNameW", "IsWindowVisible",
             "LoadCursorW", "GetMessageW", "TranslateMessage", "DispatchMessageW",

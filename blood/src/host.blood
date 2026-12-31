@@ -2,7 +2,7 @@
 /// Exports the 6 Notepad++ plugin C-ABI functions with zero C shims.
 namespace neromath.host
 
-priv const ANCHOR_ENV: str = "NEROMATH_BLOOD_HOST_ANCHOR"
+priv const STATE_WINDOW_NAME: str = "NeroMath.HostState"
 priv const PANEL_CLASS: str = "NeroMathBloodPanel"
 priv const VERSION_STR: str = "0.6.0 (Blood)"
 
@@ -18,6 +18,10 @@ pub struct HostState {
     pub closing: u32
     pub initializing: u32
     pub co_init: u32
+    pub nav_token: i64
+    pub popup_token: i64
+    pub message_token: i64
+    pub registered_handlers: u32
     pub class_registered: u32
     pub commands_ptr: u64
     pub hotkey_ptr: u64
@@ -65,32 +69,52 @@ priv fn heap_alloc_wide(s: str) -> u64 needs { std.Unsafe, neromath.win32.Win32 
     ptr
 }
 
-priv fn read_state(st_ptr: u64) -> HostState needs { std.Unsafe } {
-    std.ffi.Ptr.from_raw<HostState>(st_ptr).read()
+priv fn read_state(st_ptr: u64) -> HostState {
+    std.hot.with_box<HostState, HostState>(st_ptr, |s| s)
 }
 
-priv fn write_state(st_ptr: u64, move st: HostState) needs { std.Unsafe } {
-    std.ffi.MutPtr.from_raw<HostState>(st_ptr).write(move st)
+priv fn write_state(st_ptr: u64, move st: HostState) {
+    std.hot.with_box_mut<HostState, ()>(st_ptr, |mut s| { s = st })
 }
 
-/// Returns the per-process `HostState` pointer, allocating and anchoring it on first use.
+/// Resolve the opaque Blood handle from a process-owned message-only window.
+/// Unlike an environment variable, USERDATA is not inherited by child processes.
+/// Search by PID and validate the handle's type before using it.
+priv fn find_state_window(pid: u32) -> u64 needs { neromath.win32.Win32 } {
+    let class_name = neromath.win32.to_wide_nul("STATIC")
+    let name = neromath.win32.to_wide_nul("$STATE_WINDOW_NAME.$pid")
+    let after: u64 = 0
+    while true {
+        let hwnd = neromath.win32.Win32.find_window_ex_w(neromath.win32.HWND_MESSAGE, after, class_name, name)
+        if hwnd == 0 { return 0 }
+        let owner: u32 = 0
+        let _ = neromath.win32.Win32.get_window_thread_process_id(hwnd, mut owner)
+        if owner == pid { return hwnd }
+        after = hwnd
+    }
+    0
+}
+
+/// Notepad++ invokes its UI plugin callbacks on the main thread. The opaque
+/// std.hot box is thread-pinned and its handle is stored on a Win32-owned HWND,
+/// not an externally supplied process-memory address.
 pub fn get_or_init_state() -> u64 needs { std.Unsafe, neromath.win32.Win32, HostSyms } {
-    let pid = neromath.win32.Win32.get_current_process_id().to_u64()
-    let env_name = neromath.win32.to_wide_nul(ANCHOR_ENV)
-    let buf: Vec<u16> = Vec.filled(64, 0u16)
-    let got = neromath.win32.Win32.get_environment_variable_w(env_name, mut buf, 64)
-    if got > 0 && got < 64 {
-        let raw = neromath.win32.wide_slice_to_str(buf)
-        if neromath.protocol.parse_anchor(raw) is .Some((stored_pid, addr)) {
-            if stored_pid == pid {
-                return addr
-            }
+    let pid = neromath.win32.Win32.get_current_process_id()
+    let existing = find_state_window(pid)
+    if existing != 0 {
+        let handle = neromath.win32.Win32.get_window_long_ptr_w(existing, neromath.win32.GWLP_USERDATA)
+        if std.hot.try_with_box<HostState, bool>(handle, |_s| true) is .Some(true) {
+            return handle
         }
+        // A window with no valid state is not safe to adopt.
+        return 0
     }
 
-    let st_ptr = neromath.win32.heap_zalloc(std.mem.size_of<HostState>())
-    if st_ptr == 0 { return 0 }
-
+    let state_window = neromath.win32.Win32.create_window_ex_w(
+        0, neromath.win32.to_wide_nul("STATIC"), neromath.win32.to_wide_nul("$STATE_WINDOW_NAME.$pid"),
+        0, 0, 0, 0, 0, neromath.win32.HWND_MESSAGE, 0, 0, 0,
+    )
+    if state_window == 0 { return 0 }
     let hotkey_ptr = neromath.win32.heap_zalloc(std.mem.size_of<neromath.win32.ShortcutKey>())
     if hotkey_ptr != 0 {
         std.ffi.MutPtr.from_raw<neromath.win32.ShortcutKey>(hotkey_ptr).write(neromath.win32.ShortcutKey {
@@ -135,8 +159,10 @@ pub fn get_or_init_state() -> u64 needs { std.Unsafe, neromath.win32.Win32, Host
     let dll_name_ptr = heap_alloc_wide("NeroMath.dll")
 
     let hmod: u64 = 0
-    // Pin the DLL until process exit so Blood FLS destructors and any in-flight WebView2 COM
-    // callbacks cannot jump into unmapped code if Notepad++ calls FreeLibrary during shutdown.
+    // Blood 0.0.28 registers an FLS destructor in the DLL. FreeLibrary before
+    // process/thread exit leaves its entry point unmapped; the isolated QA
+    // unpinned trial reproduces 0xC0000005. Keep the module live until process
+    // exit until upstream supplies an explicit safe detach/unload contract.
     let flags = neromath.win32.GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
         | neromath.win32.GET_MODULE_HANDLE_EX_FLAG_PIN
     let _ = neromath.win32.Win32.get_module_handle_ex_w(flags, HostSyms.cmd_open_panel().raw(), mut hmod)
@@ -151,6 +177,10 @@ pub fn get_or_init_state() -> u64 needs { std.Unsafe, neromath.win32.Win32, Host
         closing: 0,
         initializing: 0,
         co_init: 0,
+        nav_token: 0,
+        popup_token: 0,
+        message_token: 0,
+        registered_handlers: 0,
         class_registered: 0,
         commands_ptr,
         hotkey_ptr,
@@ -161,10 +191,13 @@ pub fn get_or_init_state() -> u64 needs { std.Unsafe, neromath.win32.Win32, Host
         assets_dir_ptr: 0,
         autosave_path_ptr: 0,
     }
-    write_state(st_ptr, move st)
-
-    let anchor_val = neromath.win32.to_wide_nul(neromath.protocol.format_anchor(pid, st_ptr))
-    let _ = neromath.win32.Win32.set_environment_variable_w(env_name, .Some(anchor_val))
+    let st_ptr = std.hot.box_new<HostState>(move st)
+    let _ = neromath.win32.Win32.set_window_long_ptr_w(state_window, neromath.win32.GWLP_USERDATA, st_ptr)
+    if neromath.win32.Win32.get_window_long_ptr_w(state_window, neromath.win32.GWLP_USERDATA) != st_ptr {
+        let _ = std.hot.try_box_drop<HostState>(st_ptr)
+        let _ = neromath.win32.Win32.destroy_window(state_window)
+        return 0
+    }
     st_ptr
 }
 
@@ -178,6 +211,28 @@ priv fn show_error(st_ptr: u64, msg: str) needs { std.Unsafe, neromath.win32.Win
     }
 }
 
+/// Revokes registered events before closing and releasing the browser.
+/// The outer state is cleared first, so reentrant callbacks cannot use stale COM handles.
+priv fn close_webview(st_ptr: u64) needs { std.Unsafe, neromath.com.ComCall } {
+    let st = read_state(st_ptr)
+    write_state(st_ptr, HostState { controller: 0, web: 0, registered_handlers: 0, ..st })
+    if st.web != 0 {
+        if st.registered_handlers & 1 != 0 {
+            let _ = neromath.com.ComCall.hr_event_token(neromath.com.vtbl_slot(st.web, 8), st.web, st.nav_token)
+        }
+        if st.registered_handlers & 2 != 0 {
+            let _ = neromath.com.ComCall.hr_event_token(neromath.com.vtbl_slot(st.web, 45), st.web, st.popup_token)
+        }
+        if st.registered_handlers & 4 != 0 {
+            let _ = neromath.com.ComCall.hr_event_token(neromath.com.vtbl_slot(st.web, 35), st.web, st.message_token)
+        }
+    }
+    if st.controller != 0 {
+        let _ = neromath.com.ComCall.hr_void(neromath.com.vtbl_slot(st.controller, 24), st.controller)
+    }
+    neromath.com.release(st.web)
+    neromath.com.release(st.controller)
+}
 priv fn resize_panel(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
     let st = read_state(st_ptr)
     if st.panel == 0 { return }
@@ -741,6 +796,7 @@ pub fn on_ctrl_created(this: u64, hr: i32, ctrl: u64) -> i32 {
         // Map virtual offline host https://neromath.local/ -> assets/
         let mapped = neromath.com.qi(web, neromath.com.IID_WV2_3)
         if mapped == 0 {
+            close_webview(st_ptr)
             show_error(st_ptr, "Risorse offline non disponibili.")
             return neromath.com.S_OK
         }
@@ -754,6 +810,7 @@ pub fn on_ctrl_created(this: u64, hr: i32, ctrl: u64) -> i32 {
         )
         neromath.com.release(mapped)
         if !neromath.com.succeeded(hr_map) {
+            close_webview(st_ptr)
             show_error(st_ptr, "Risorse offline non disponibili.")
             return neromath.com.S_OK
         }
@@ -769,20 +826,38 @@ pub fn on_ctrl_created(this: u64, hr: i32, ctrl: u64) -> i32 {
             neromath.com.release(settings)
         }
 
-        // Register navigation, popup and message handlers
-        let tok: i64 = 0
+        // Keep the registration tokens so shutdown can revoke subscriptions
+        // before closing the WebView2 controller.
+        let nav_token: i64 = 0
+        let popup_token: i64 = 0
+        let message_token: i64 = 0
+        let registered_handlers: u32 = 0
         let nav_h = neromath.com.new_handler(neromath.com.IID_NAV_STARTING, HostSyms.on_nav_starting().raw(), st_ptr)
-        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 7), web, nav_h, mut tok)
-        neromath.com.release(nav_h)
-
+        if nav_h != 0 {
+            let hr_nav = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 7), web, nav_h, mut nav_token)
+            if neromath.com.succeeded(hr_nav) { registered_handlers = registered_handlers | 1 }
+            neromath.com.release(nav_h)
+        }
         let win_h = neromath.com.new_handler(neromath.com.IID_NEW_WINDOW, HostSyms.on_new_window().raw(), st_ptr)
-        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 44), web, win_h, mut tok)
-        neromath.com.release(win_h)
-
+        if win_h != 0 {
+            let hr_popup = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 44), web, win_h, mut popup_token)
+            if neromath.com.succeeded(hr_popup) { registered_handlers = registered_handlers | 2 }
+            neromath.com.release(win_h)
+        }
         let msg_h = neromath.com.new_handler(neromath.com.IID_WEB_MESSAGE, HostSyms.on_web_message().raw(), st_ptr)
-        let _ = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 34), web, msg_h, mut tok)
-        neromath.com.release(msg_h)
-
+        if msg_h != 0 {
+            let hr_msg = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 34), web, msg_h, mut message_token)
+            if neromath.com.succeeded(hr_msg) { registered_handlers = registered_handlers | 4 }
+            neromath.com.release(msg_h)
+        }
+        let with_web = read_state(st_ptr)
+        write_state(st_ptr, HostState { nav_token, popup_token, message_token, registered_handlers, ..with_web })
+        if registered_handlers != 7 {
+            // Do not navigate if the local origin or popup guards were not installed.
+            close_webview(st_ptr)
+            show_error(st_ptr, "Registrazione eventi WebView2 non riuscita.")
+            return neromath.com.S_OK
+        }
         if cur.label != 0 {
             let _ = neromath.win32.Win32.show_window(cur.label, neromath.win32.SW_HIDE)
         }
@@ -825,9 +900,15 @@ priv fn open_browser(st_ptr: u64)
 {
     let st = read_state(st_ptr)
     if st.closing != 0 || st.initializing != 0 || st.controller != 0 { return }
-    let ci = neromath.win32.Win32.co_initialize_ex(0, neromath.win32.COINIT_APARTMENTTHREADED)
-    let co_init: u32 = if neromath.com.succeeded(ci) { 1 } else { st.co_init }
-    write_state(st_ptr, HostState { initializing: 1, co_init, ..st })
+    // Balance exactly one CoInitializeEx, even when browser creation is retried.
+    if st.co_init == 0 {
+        let ci = neromath.win32.Win32.co_initialize_ex(0, neromath.win32.COINIT_APARTMENTTHREADED)
+        if !neromath.com.succeeded(ci) {
+            show_error(st_ptr, "Impossibile inizializzare COM STA.")
+            return
+        }
+    }
+    write_state(st_ptr, HostState { initializing: 1, co_init: 1, ..st })
 
     let mod_buf: Vec<u16> = Vec.filled(520, 0u16)
     let _ = neromath.win32.Win32.get_module_file_name_w(st.module, mut mod_buf, 520)
@@ -913,11 +994,11 @@ pub fn panel_wnd_proc(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 {
             return 0
         }
         if msg == neromath.win32.WM_SIZE {
-            if st_ptr != 0 { resize_panel(st_ptr) }
+            if st_ptr != 0 && read_state(st_ptr).closing == 0 { resize_panel(st_ptr) }
             return 0
         }
         if msg == neromath.win32.WM_CLOSE {
-            if st_ptr != 0 {
+            if st_ptr != 0 && read_state(st_ptr).closing == 0 {
                 let st = read_state(st_ptr)
                 let _ = neromath.win32.Win32.send_message_w(st.npp.npp_handle, neromath.win32.NPPM_DMMHIDE, 0, hwnd.to_i64())
             }
@@ -1086,15 +1167,14 @@ pub fn exp_be_notified(e: Option<std.ffi.Ptr<neromath.win32.SciNotifyHeader>>) {
             let st_ptr = get_or_init_state()
             if st_ptr == 0 { return }
             let st = read_state(st_ptr)
-            write_state(st_ptr, HostState { closing: 1, controller: 0, web: 0, ..st })
-            if st.controller != 0 {
-                let _ = neromath.com.ComCall.hr_void(neromath.com.vtbl_slot(st.controller, 24), st.controller)
-            }
-            neromath.com.release(st.web)
-            neromath.com.release(st.controller)
+            if st.closing != 0 { return }
+            write_state(st_ptr, HostState { closing: 1, co_init: 0, ..st })
+            close_webview(st_ptr)
             if st.co_init != 0 {
                 neromath.win32.Win32.co_uninitialize()
             }
+            // Keep the thread-pinned handle and callback context valid until
+            // process exit while asynchronous creation/print completions drain.
         }
     }
 }

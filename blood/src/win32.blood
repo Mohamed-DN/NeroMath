@@ -6,6 +6,8 @@ namespace neromath.win32
 pub const WM_SIZE: u32 = 0x0005
 pub const WM_CLOSE: u32 = 0x0010
 pub const WM_APP_MSG: u32 = 0x8000 + 42
+pub const HWND_MESSAGE: u64 = 0xFFFF_FFFF_FFFF_FFFD
+pub const GWLP_USERDATA: i32 = -21
 
 pub const WS_CHILD: u32 = 0x4000_0000
 pub const WS_VISIBLE: u32 = 0x1000_0000
@@ -246,6 +248,11 @@ pub extern service Win32 {
         param: u64,
     ) -> u64 = "CreateWindowExW";
     fn def_window_proc_w(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 = "DefWindowProcW";
+    fn find_window_ex_w(parent: u64, after: u64, @ptr class_name: [u16], @ptr window_name: [u16]) -> u64 = "FindWindowExW";
+    fn get_window_thread_process_id(hwnd: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId";
+    fn get_window_long_ptr_w(hwnd: u64, index: i32) -> u64 = "GetWindowLongPtrW";
+    fn set_window_long_ptr_w(hwnd: u64, index: i32, value: u64) -> u64 = "SetWindowLongPtrW";
+    fn destroy_window(hwnd: u64) -> i32 = "DestroyWindow";
     fn get_client_rect(hwnd: u64, mut rc: Rect) -> i32 = "GetClientRect";
     fn get_window_rect(hwnd: u64, mut rc: Rect) -> i32 = "GetWindowRect";
     fn move_window(hwnd: u64, x: i32, y: i32, w: i32, h: i32, repaint: i32) -> i32 = "MoveWindow";

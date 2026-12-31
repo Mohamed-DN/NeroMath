@@ -77,6 +77,8 @@ pub extern service ComCall {
     @indirect fn release(fp: u64, this: u64) -> u32;
     @indirect fn hr_void(fp: u64, this: u64) -> i32;
     @indirect fn hr_i32(fp: u64, this: u64, v: i32) -> i32;
+    // EventRegistrationToken is a one-field 64-bit struct, passed by value on Win64.
+    @indirect fn hr_event_token(fp: u64, this: u64, value: i64) -> i32;
     @indirect fn hr_f64(fp: u64, this: u64, v: f64) -> i32;
     @indirect fn hr_out_u64(fp: u64, this: u64, mut out: u64) -> i32;
     @indirect fn hr_rect(fp: u64, this: u64, move r: neromath.win32.Rect) -> i32;
