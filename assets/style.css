@@ -474,3 +474,6 @@ button[draggable=true]:active{cursor:grabbing}
 #symbol-search:focus{outline:2px solid var(--accent-border);outline-offset:1px}
 #symbol-search::placeholder,.symbol-empty{color:var(--ink-muted)}
 .symbol-empty{font:12px var(--font-ui)}
+.document-name{max-width:180px;min-width:0;color:var(--ink-muted);font:500 11.5px var(--font-ui);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;margin-right:2px}
+@media(max-width:850px){.document-name{max-width:110px}}
+.document-name[data-dirty=true]::after{content:" ●";color:var(--accent);font-size:10px}

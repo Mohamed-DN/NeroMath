@@ -114,6 +114,39 @@ const server=http.createServer((req,res)=>{
     assert.ok(periodic.length>0,"continuous typing never autosaved");
     assert.ok(JSON.parse(periodic[0].slice(9)).doc.content[0].content[0].text.length>=5);
     console.log("Bounded autosave during uninterrupted typing: OK");
+    // Save snapshots must not clear edits made while an async dialog is open.
+    await page.locator("#saveproject").click();
+    const saveWire=await page.evaluate(()=>window.__messages.filter(m=>m.startsWith("saveproject|")).at(-1));
+    assert.ok(saveWire);
+    await page.keyboard.press("Control+End");await page.keyboard.insertText(" later edits");
+    await page.evaluate(()=>window.__nativeReply("ok|Foglio modificabile salvato."));
+    assert.equal(await page.locator("#document-name").getAttribute("data-dirty"),"true");
+    assert.ok((await page.locator(".ProseMirror").textContent()).includes("later edits"));
+    assert.ok((await page.evaluate(()=>window.__messages.filter(m=>m.startsWith("autosave|")).at(-1))).includes("later edits"));
+    await page.locator("#saveas").click();
+    assert.ok(await page.evaluate(()=>window.__messages.some(m=>m.startsWith("saveas|"))));
+    await page.evaluate(()=>{window.__nativeReply("projectname|C:\\private\\fixture.nmath");window.__nativeReply("ok|Foglio modificabile salvato.");});
+    assert.equal(await page.locator("#document-name").textContent(),"fixture.nmath");
+    assert.equal(await page.locator("#document-name").getAttribute("data-dirty"),"false");
+
+    // A late open response must never replace newer typing.
+    await page.locator("#loadproject").click();
+    await page.locator(".ProseMirror").click();await page.keyboard.press("Control+End");await page.keyboard.insertText(" newer");
+    const newer=await page.evaluate(()=>window.NeroMathQA.project());
+    await page.evaluate(d=>window.__nativeReply("load|"+JSON.stringify(d)),seed);
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),newer);
+    assert.ok(await page.evaluate(()=>window.__messages.includes("loadrejected|1")));
+    // Valid load with no intervening edits acknowledges native path binding.
+    await page.evaluate(d=>window.__nativeReply("load|"+JSON.stringify(d)),seed);
+    assert.ok(await page.evaluate(()=>window.__messages.includes("loadaccepted|1")));
+    await page.locator("#pdfpreview").click();
+    assert.ok(await page.evaluate(()=>window.__messages.includes("pdfpreview|1")));
+    assert.ok(await page.locator("#printDocument .static-math").count());
+    // New resets native bound path and the visible filename.
+    await page.locator("#newproject").click();
+    assert.equal(await page.locator("#document-name").textContent(),"Senza titolo");
+    assert.ok(await page.evaluate(()=>window.__messages.includes("newproject|1")));
+    console.log("Save As, stale save/open protection, filename, PDF preview and New identity: OK");
     assert.deepEqual(errors,[]);
     assert.deepEqual(remote,[]);
   } finally {await browser.close();server.close();}

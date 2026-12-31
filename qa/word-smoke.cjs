@@ -34,6 +34,7 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://127.0
  await page.keyboard.press("Escape");
  await page.getByRole("button",{name:"Salva",exact:true}).click();
  let msg=await page.evaluate(()=>window.__messages.find(x=>x.startsWith("saveproject|")));assert.ok(msg);project=JSON.parse(msg.slice(12));assert.equal(project.version,2);
+ await page.evaluate(()=>window.__nativeReply("ok|Foglio modificabile salvato."));
  await page.getByRole("button",{name:"Inserisci nel file",exact:true}).click();let sheet=await page.evaluate(()=>window.__messages.find(x=>x.startsWith("sheet|")));assert.ok(sheet.includes("$\\frac{3}{4}$ quindi è positivo."));assert.ok(sheet.includes("\\lim"));
  await page.evaluate(p=>window.__nativeReply("load|"+JSON.stringify(p)),project);assert.equal(await page.locator(".inline-math").count(),1);assert.equal(await page.locator(".block-math").count(),1);
  await page.getByRole("button",{name:"Esporta PDF",exact:true}).click();assert.ok((await page.evaluate(()=>window.__messages)).includes("pdf|1"));

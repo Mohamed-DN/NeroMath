@@ -101,11 +101,21 @@ let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","bloc
 let marks=basic.spec.marks.remove("link").append({underline:{parseDOM:[{tag:"u"}],toDOM(){return ["u",0];}}});
 const schema=new Schema({nodes,marks});
 
+let documentName="",pendingSave=null,pendingOpen=null;
 let view,activeMath=null,dirty=false,seq=0,category="Base",activeKeyGroup="123",lang="it",autosaveTimer=null,autosaveMaxTimer=null,pendingDraft=null,pendingDraftName="",recoveredDraftName="";
 const feedback=document.getElementById("feedback"),counter=document.getElementById("count"),pagesEl=document.getElementById("pages"),autosaveEl=document.getElementById("autosave-state"),pageGuides=document.getElementById("page-guides");
 const recoveryBanner=document.getElementById("recovery-banner"),recoveryText=document.getElementById("recovery-text");
 const T=()=>i18n[lang]||i18n.it;
 const report=(message,type="")=>{feedback.textContent=message;feedback.className=type;};
+function updateDocumentName(){
+  const el=document.getElementById("document-name");if(!el)return;
+  const name=documentName||(lang==="it"?"Senza titolo":"Untitled");
+  el.textContent=name;el.title=name;el.dataset.dirty=String(dirty);
+}
+function setDocumentName(value){
+  documentName=String(value||"").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,"").slice(0,160);
+  updateDocumentName();
+}
 function uid(){return "eq-"+Date.now().toString(36)+"-"+(++seq);}
 function safeLatex(s){return typeof s==="string"&&s.length<=16000?s:"";}
 function storageGet(k){try{return localStorage.getItem(k);}catch{return null;}}
@@ -152,6 +162,7 @@ function refreshPagination(){
 
 function refreshCount(){
   if(!view)return;
+  updateDocumentName();
   let formulas=0;
   view.state.doc.descendants(n=>{if(n.type.name.startsWith("math_"))formulas++;});
   counter.textContent=T().formulas(formulas);
@@ -350,7 +361,7 @@ function createView(doc){
     dispatchTransaction(tr){
       view.updateState(view.state.apply(tr));
       if(tr.docChanged){
-        dirty=true;
+        dirty=true;updateDocumentName();
         if(autosaveEl)autosaveEl.textContent="";
         scheduleAutosave();
       }
@@ -451,7 +462,7 @@ function importProject(raw,silent=false){
   try{
     const doc=decodeWorksheet(raw,schema,uid,T());
     createView(doc);
-    dirty=false;
+    dirty=false;updateDocumentName();
     if(!silent)report(T().opened,"success");
     preparePrint();
     return true;
@@ -475,9 +486,11 @@ async function confirmAction(message){
   return window.confirm(message);
 }
 async function newWorksheet(){
+  if(pendingSave!==null||pendingOpen!==null){report(lang==="it"?"Operazione documento in corso…":"Document operation in progress…");return;}
   if(dirty&&!(await confirmAction(lang==="it"?"Nuovo foglio? Le modifiche non salvate saranno scartate. Salva prima per conservarle.":"New worksheet? Unsaved edits will be discarded. Save first to keep them.")))return;
   createView();
-  dirty=false;recoveredDraftName="";
+  dirty=false;recoveredDraftName="";pendingSave=null;pendingOpen=null;setDocumentName("");
+  if(window.chrome?.webview)sendHost("newproject","1");
   clearDraft();
   report("");
   view.focus();
@@ -487,13 +500,30 @@ async function native(kind){
     if(kind==="newproject"){await newWorksheet();return;}
     if(!window.chrome?.webview){report(T().needNpp,"error");return;}
     if(kind==="expand"){window.chrome.webview.postMessage("expand|1");return;}
-    if(kind==="loadproject"||kind==="pickdraft"){if((dirty||pendingDraft)&&!(await confirmAction(T().confirmOpen)))return;window.chrome.webview.postMessage(kind+"|1");return;}
-    if(kind==="saveproject"){if(pendingDraft&&!(await confirmAction(T().confirmOpen)))return;sendHost("saveproject",JSON.stringify(project()));return;}
+    if(pendingSave!==null||pendingOpen!==null){report(lang==="it"?"Operazione documento in corso…":"Document operation in progress…");return;}
+    if(kind==="loadproject"||kind==="pickdraft"){
+      if(pendingOpen!==null){report(lang==="it"?"Apertura in corso…":"Opening worksheet…");return;}
+      if((dirty||pendingDraft)&&!(await confirmAction(T().confirmOpen)))return;
+      if(kind==="loadproject")pendingOpen=JSON.stringify(project());
+      if(!sendHost(kind,"1"))pendingOpen=null;
+      return;
+    }
+    if(kind==="saveproject"||kind==="saveas"){
+      if(pendingSave!==null){report(lang==="it"?"Salvataggio in corso…":"Saving worksheet…");return;}
+      if(pendingDraft&&!(await confirmAction(T().confirmOpen)))return;
+      const snapshot=JSON.stringify(project());pendingSave=snapshot;
+      if(!sendHost(kind,snapshot))pendingSave=null;
+      return;
+    }
+    if(kind==="pdf"||kind==="pdfpreview"){
+      if(!hasContent(view.state.doc)){report(T().emptySheet,"error");return;}
+      view.state.doc.descendants(n=>{if(n.type.name.startsWith("math_")&&(n.attrs.latex.includes("\\placeholder")||n.attrs.latex.includes("#?")))throw new Error(T().incompleteErr);});
+      preparePrint();window.mathVirtualKeyboard?.hide();sendHost(kind,"1");return;
+    }
     const text=markdown();
     if(!text.trim()){report(T().emptySheet,"error");return;}
-    if(kind==="pdf")preparePrint();
     window.mathVirtualKeyboard?.hide();
-    sendHost(kind,kind==="pdf"?"1":text);
+    sendHost(kind,text);
   }catch(e){report(e.message,"error");}
 }
 
@@ -547,7 +577,7 @@ customElements.whenDefined("math-field").then(()=>{
     document.documentElement.lang=lang;
     const t=T();
     const textMap={
-      newproject:lang==="it"?"Nuovo":"New",loadproject:t.loadproject,saveproject:t.saveproject,save:t.save,pdf:t.pdf,sheet:t.sheet,expand:t.expand,
+      newproject:lang==="it"?"Nuovo":"New",loadproject:t.loadproject,saveproject:t.saveproject,saveas:lang==="it"?"Salva con nome":"Save As",save:t.save,pdf:t.pdf,pdfpreview:lang==="it"?"Anteprima":"Preview",sheet:t.sheet,expand:t.expand,
       "lbl-theme":t.lblTheme,"lbl-zoom":t.lblZoom,"lbl-lang":t.lblLang,
       bullets:t.bullets,numbers:t.numbers,title:t.title,exercise:t.exercise,line:t.line,paragraph:t.paragraph,
       mathinline:t.mathinline,mathblock:t.mathblock,keyboard:t.keyboard,
@@ -631,7 +661,7 @@ customElements.whenDefined("math-field").then(()=>{
 
   keyToggle.addEventListener("click",()=>showKeys(keyPanel.hidden));
   document.getElementById("closekeys").addEventListener("click",()=>showKeys(false));
-  for(const id of ["newproject","saveproject","loadproject","pickdraft","save","pdf","sheet","expand"])document.getElementById(id).addEventListener("click",()=>native(id));
+  for(const id of ["newproject","saveproject","saveas","loadproject","pickdraft","save","pdf","pdfpreview","sheet","expand"])document.getElementById(id).addEventListener("click",()=>native(id));
   document.getElementById("theme").addEventListener("change",e=>{
     storageSet(STORAGE_THEME,e.target.value);
     setTheme(e.target.value);
@@ -649,9 +679,10 @@ customElements.whenDefined("math-field").then(()=>{
     if(dirty&&!(await confirmAction(T().confirmOpen)))return;
     const raw=pendingDraft;
     if(!importProject(raw,true))return;
-    recoveredDraftName=pendingDraftName;pendingDraftName="";pendingDraft=null;
+    recoveredDraftName=pendingDraftName;pendingDraftName="";pendingDraft=null;setDocumentName("");
+    if(window.chrome?.webview)sendHost("newproject","1");
     if(recoveryBanner)recoveryBanner.hidden=true;
-    dirty=true;
+    dirty=true;updateDocumentName();
     scheduleAutosave();
     report(T().draftRestored,"success");
   });
@@ -668,6 +699,7 @@ customElements.whenDefined("math-field").then(()=>{
     if(mod&&!e.altKey){
       const k=e.key.toLowerCase();
       if(k==="n"&&!e.shiftKey){e.preventDefault();native("newproject");return;}
+      if(k==="s"&&e.shiftKey){e.preventDefault();native("saveas");return;}
       if(k==="s"&&!e.shiftKey){e.preventDefault();native("saveproject");return;}
       if(k==="o"&&!e.shiftKey){e.preventDefault();native("loadproject");return;}
       if(k==="p"&&!e.shiftKey){e.preventDefault();native("pdf");return;}
@@ -684,7 +716,14 @@ customElements.whenDefined("math-field").then(()=>{
   if(window.chrome?.webview){
     window.chrome.webview.addEventListener("message",e=>{
       const text=String(e.data),i=text.indexOf("|"),state=text.slice(0,i),msg=text.slice(i+1);
-      if(state==="load"){if(importProject(msg)){recoveredDraftName="";clearDraft();}return;}
+      if(state==="projectname"){setDocumentName(msg);return;}
+      if(state==="load"){
+        const stale=pendingOpen!==null&&pendingOpen!==JSON.stringify(project());pendingOpen=null;
+        if(stale){sendHost("loadrejected","1");report(lang==="it"?"Foglio modificato durante l'apertura: salva e riprova.":"Worksheet changed while opening; save and retry.","error");return;}
+        if(importProject(msg)){recoveredDraftName="";sendHost("loadaccepted","1");clearDraft();}
+        else sendHost("loadrejected","1");
+        return;
+      }
       if(state==="restore"){const sep=msg.indexOf("|");const name=sep>0?msg.slice(0,sep):"";if(/^draft-[0-9]+-[0-9]+\.nmath$/.test(name))offerRecovery(msg.slice(sep+1),name);else offerRecovery(msg);return;}
       if(state==="norestore"){
         const local=storageGet(STORAGE_DRAFT);
@@ -693,7 +732,20 @@ customElements.whenDefined("math-field").then(()=>{
       }
       if(state==="autosaved"){if(autosaveEl)autosaveEl.textContent=T().draftSaved;return;}
       if(state==="theme"){const [bg,fg]=msg.split("|");if(document.getElementById("theme").value==="notepad")setTheme("notepad",bg,fg);return;}
-      if(state==="ok"&&msg==="Foglio modificabile salvato."){dirty=false;if(recoveredDraftName){sendHost("discarddraft",recoveredDraftName);recoveredDraftName="";}clearDraft();}
+      if(state==="ok"&&msg==="Foglio modificabile salvato."){
+        const snapshot=pendingSave;pendingSave=null;
+        if(snapshot!==null&&snapshot!==JSON.stringify(project())){
+          dirty=true;updateDocumentName();runAutosave();
+          report(lang==="it"?"File salvato; le modifiche successive restano da salvare.":"File saved; later edits remain unsaved.","success");return;
+        }
+        dirty=false;updateDocumentName();
+        if(recoveredDraftName){sendHost("discarddraft",recoveredDraftName);recoveredDraftName="";}
+        clearDraft();
+      }
+      if(state==="error"){
+        if(pendingOpen!==null){pendingOpen=null;sendHost("loadrejected","1");}
+        pendingSave=null;
+      }
       const localized=(T().hostMap&&T().hostMap[msg])||msg;
       report(localized,state==="ok"?"success":"error");
     });
