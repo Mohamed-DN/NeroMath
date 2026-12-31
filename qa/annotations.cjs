@@ -15,17 +15,31 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
     await page.locator(".ProseMirror p").first().click();
     await page.locator("#mathinline").click();
     const field=page.locator("math-field").first();
+    // MathLive may dispatch input asynchronously. Wait for the exact value to
+    // reach the worksheet model, not just for it to appear in the field.
+    async function expectPersisted(field, expected){
+      const id=await field.evaluate(mf=>mf.closest(".math-node").dataset.mathid);
+      await page.waitForFunction(({id,expected})=>{
+        function find(node){
+          if(node.attrs?.id===id)return node.attrs.latex;
+          for(const child of node.content||[]){const result=find(child);if(result!==undefined)return result;}
+        }
+        return find(window.NeroMathQA.project().doc)===expected;
+      },{id,expected},{timeout:5000});
+    }
     // Model a genuine selection then activate the actual palette button.
     await page.getByRole("tab",{name:"Annotazioni",exact:true}).click();
     await field.evaluate(mf=>{mf.focus();mf.value="12";mf.dispatchEvent(new Event("input",{bubbles:true}));mf.select();});
     await page.getByRole("button",{name:"Barra fattore selezionato",exact:true}).click();
     let latex=await field.evaluate(mf=>mf.value);
     assert.ok(latex.includes("\\cancel{12}"),latex);
+    await expectPersisted(field,latex);
     await field.evaluate(mf=>{mf.focus();mf.value="18";mf.dispatchEvent(new Event("input",{bubbles:true}));mf.select();});
     await page.getByRole("button",{name:"Barra e scrivi il valore residuo sopra",exact:true}).click();
     await field.evaluate(mf=>mf.insert("3"));
     latex=await field.evaluate(mf=>mf.value);
     assert.ok(latex.includes("\\cancel{18}")&&latex.includes("3")&&!latex.includes("\\placeholder"),latex);
+    await expectPersisted(field,latex);
     // Marked term and residual survive project persistence and Markdown export.
     const expected=await page.evaluate(()=>window.NeroMathQA.project());
     assert.ok(JSON.stringify(expected).includes("cancel"));
@@ -44,7 +58,10 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
     await page.keyboard.press("Control+End");await page.keyboard.press("Enter");
     await page.getByRole("button",{name:"Doppia barra",exact:true}).click();
     await page.locator("math-field").last().evaluate(mf=>mf.insert("7"));
-    assert.ok((await page.locator("math-field").last().evaluate(mf=>mf.value)).includes("\\xcancel{7}"));
+    const last=page.locator("math-field").last();
+    const finalLatex=await last.evaluate(mf=>mf.value);
+    assert.ok(finalLatex.includes("\\xcancel{7}"),finalLatex);
+    await expectPersisted(last,finalLatex);
     assert.deepEqual(errors,[]);
     console.log("Annotation palette: selection wrapping, residual, new formula, persistence, Markdown, MathML and PDF OK");
   } finally {await browser.close();}
