@@ -32,6 +32,33 @@ export function rasterInfo(a) {
   }
   throw new Error("Unsupported raster image");
 }
+function rasterStructure(a,mime) {
+  const d=new DataView(a.buffer,a.byteOffset,a.byteLength);
+  if(mime==="image/png"){
+    let i=8,header=false,data=false;
+    while(i+12<=a.length){
+      const size=d.getUint32(i);
+      if(size>a.length-i-12)break;
+      if(!header){if(size!==13||!ascii(a,i+4,"IHDR"))break;header=true;}
+      if(ascii(a,i+4,"IDAT"))data=true;
+      if(ascii(a,i+4,"IEND"))return size===0&&data&&i+12===a.length;
+      i+=size+12;
+    }
+  }else if(mime==="image/jpeg"){
+    return a.length>=4&&eq(a,a.length-2,[255,217]);
+  }else if(mime==="image/webp"){
+    if(a.length<30||d.getUint32(4,true)!==a.length-8)return false;
+    let i=12,data=false;
+    while(i+8<=a.length){
+      const size=d.getUint32(i+4,true);
+      if(size>a.length-i-8)return false;
+      if(ascii(a,i,"VP8 ")||ascii(a,i,"VP8L"))data=true;
+      i+=8+size+(size&1);
+    }
+    return data&&i===a.length;
+  }
+  return false;
+}
 export function validateImage(attrs) {
   if(!attrs||typeof attrs.src!=="string"||attrs.src.length>Math.ceil(MAX_IMAGE_BYTES/3)*4+32||
      typeof attrs.alt!=="string"||attrs.alt.length>256||/[\u0000-\u001f\u007f]/.test(attrs.alt)||
@@ -41,7 +68,9 @@ export function validateImage(attrs) {
   if(!m||m[2].length%4)throw new Error("Invalid raster data");
   const decoded=atob(m[2]);
   if(decoded.length>MAX_IMAGE_BYTES||btoa(decoded)!==m[2])throw new Error("Invalid raster payload");
-  const info=rasterInfo(Uint8Array.from(decoded,c=>c.charCodeAt(0)));
+  const bytes=Uint8Array.from(decoded,c=>c.charCodeAt(0));
+  const info=rasterInfo(bytes);
+  if(!rasterStructure(bytes,info.mime))throw new Error("Truncated raster");
   if(info.mime!==m[1]||info.width!==attrs.width||info.height!==attrs.height)throw new Error("Invalid raster dimensions");
   return true;
 }

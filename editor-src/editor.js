@@ -13,7 +13,7 @@ import {keymap} from "prosemirror-keymap";
 import {history,undo,redo} from "prosemirror-history";
 import {tableEditing,isInTable,goToNextCell,addRowAfter,addColumnAfter,deleteRow,deleteColumn,deleteTable} from "prosemirror-tables";
 import {imageSpec,localImage,MAX_IMAGE_COUNT} from "./image.js";
-import {tableInsert,boundedTableCommand,safeTableNodes,checkPastedTables} from "./tables.js";
+import {tableInsert,boundedTableCommand,safeTableNodes,checkPastedTables,checkTableLayout} from "./tables.js";
 
 const i18n={
   it:{
@@ -308,12 +308,24 @@ function handleDrop(v,e){
   }catch{return true;}
 }
 
+const boundedRichPlugin=new Plugin({
+  filterTransaction(tr){
+    if(!tr.docChanged)return true;
+    try{
+      checkTableLayout(tr.doc);
+      let images=0;tr.doc.descendants(n=>{if(n.type.name==="image")images++;});
+      if(images>MAX_IMAGE_COUNT)throw new Error("Too many images");
+      return true;
+    }catch{report(T().tooLarge,"error");return false;}
+  }
+});
 function makeState(doc){
   return EditorState.create({
     schema,
     doc:doc||schema.nodes.doc.create(null,[schema.nodes.paragraph.create()]),
     plugins:[
       uniqueMathIdPlugin,
+      boundedRichPlugin,
       history(),
       keymap({
         "Mod-z":undo,"Mod-y":redo,"Mod-Shift-z":redo,

@@ -74,6 +74,7 @@ const server=http.createServer((req,res)=>{
       mutate(x=>image(x).attrs.src="data:image/svg+xml;base64,PHN2Zz4="),
       mutate(x=>image(x).attrs.src="data:image/png;base64,PHN2Zz4="),
       mutate(x=>image(x).attrs.width=1000000),
+      mutate(x=>image(x).attrs.src="data:image/png;base64,"+Buffer.from(png,"base64").subarray(0,24).toString("base64")),
       mutate(x=>image(x).attrs.alt="bad\0text"),
       mutate(x=>table(x).content[0].content[0].attrs.colspan=999999999),
       mutate(x=>table(x).content[1].content.pop())
