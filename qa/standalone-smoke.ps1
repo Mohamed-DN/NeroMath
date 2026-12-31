@@ -1,0 +1,69 @@
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+$dist = Join-Path $PWD 'dist-standalone\NeroMath'
+if (!(Test-Path -LiteralPath "$dist\NeroMath.exe")) { throw 'Build standalone first.' }
+$qa = Join-Path $PWD ('qa\native-data-standalone-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $qa | Out-Null
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class NeroMathStandaloneQAWin {
+ public delegate bool EnumProc(IntPtr h, IntPtr l);
+ [StructLayout(LayoutKind.Sequential)] public struct Rect {public int L,T,R,B;}
+ [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f,IntPtr l);
+ [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr h,EnumProc f,IntPtr l);
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int ht,bool repaint);
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out Rect r);
+ public static string Text(IntPtr h){var s=new StringBuilder(512);GetWindowText(h,s,512);return s.ToString();}
+ public static string Class(IntPtr h){var s=new StringBuilder(256);GetClassName(h,s,256);return s.ToString();}
+ public static IntPtr Find(uint pid){IntPtr found=IntPtr.Zero;EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid && Class(h)=="NeroMathStandaloneWindow"){found=h;return false;}return true;},IntPtr.Zero);return found;}
+ public static IntPtr FindRenderer(IntPtr h){IntPtr result=IntPtr.Zero;EnumChildWindows(h,(c,l)=>{if(Class(c)=="Chrome_WidgetWin_1"){result=c;return false;}return true;},IntPtr.Zero);return result;}
+ public static string Size(IntPtr h){Rect r;GetWindowRect(h,out r);return (r.R-r.L)+"x"+(r.B-r.T);}
+}
+"@
+function Wait-Until($check,[string]$label,[int]$seconds=20){
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        $value=& $check
+        if($value){ return $value }
+        Start-Sleep -Milliseconds 100
+    } while($watch.Elapsed.TotalSeconds -lt $seconds)
+    throw "Timeout: $label"
+}
+$p=$null;$h=[IntPtr]::Zero
+try{
+    $old=$env:NEROMATH_DATA_DIR
+    try {
+        $env:NEROMATH_DATA_DIR=$qa
+        $p=Start-Process -FilePath "$dist\NeroMath.exe" -WorkingDirectory $dist -WindowStyle Hidden -PassThru
+    } finally { $env:NEROMATH_DATA_DIR=$old }
+    $h=Wait-Until {
+        if($p.HasExited){throw "Standalone exited early ($($p.ExitCode))"}
+        $window=[NeroMathStandaloneQAWin]::Find([uint32]$p.Id)
+        if($window -ne [IntPtr]::Zero){$window}
+    } 'standalone top-level HWND'
+    $renderer=Wait-Until {
+        $r=[NeroMathStandaloneQAWin]::FindRenderer($h)
+        if($r -ne [IntPtr]::Zero -and [NeroMathStandaloneQAWin]::Text($r) -eq 'NeroMath'){$r}
+    } 'production WebView2 renderer'
+    $before=[NeroMathStandaloneQAWin]::Size($renderer)
+    [NeroMathStandaloneQAWin]::MoveWindow($h,50,50,860,590,$false) | Out-Null
+    $after=Wait-Until { $size=[NeroMathStandaloneQAWin]::Size($renderer); if($size -ne $before){$size} } 'renderer resize'
+    [NeroMathStandaloneQAWin]::PostMessage($h,0x10,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null
+    if(!$p.WaitForExit(10000)){throw 'Standalone did not close in ten seconds.'}
+    if($p.ExitCode -ne 0){throw "Standalone exit code $($p.ExitCode)"}
+    Write-Host "Standalone production GUI resize ($before -> $after) and clean shutdown: OK"
+} finally {
+    # Never close any editor other than the synthetic process started here.
+    if($p -and !$p.HasExited){
+        if($h -ne [IntPtr]::Zero){[NeroMathStandaloneQAWin]::PostMessage($h,0x10,[IntPtr]::Zero,[IntPtr]::Zero)|Out-Null}
+        if(!$p.WaitForExit(8000)){$p.Kill();$p.WaitForExit()}
+    }
+}
