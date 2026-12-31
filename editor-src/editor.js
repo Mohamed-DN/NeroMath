@@ -34,7 +34,7 @@ const i18n={
     dropFileErr:"Trascina un elemento della barra, non un file.",
     moved:"Formula spostata.",incompleteErr:"Completa la formula prima di esportare.",
     invalidFmt:"Formato progetto non valido.",invalidFormula:"Formula non valida.",tooLarge:"Foglio troppo grande.",
-    opened:"Foglio aperto.",needNpp:"Apri l'editor dentro Notepad++.",
+    opened:"Foglio aperto.",needNpp:"Apri NeroMath in una versione supportata.",
     confirmOpen:"Aprire un altro foglio? Salva prima le modifiche.",emptySheet:"Il foglio è vuoto.",
     startErr:"Errore di avvio: ",
     keyLeft:"Sposta a sinistra",keyRight:"Sposta a destra",keyBack:"Cancella",keyEnter:"Torna al testo",
@@ -63,7 +63,7 @@ const i18n={
     dropFileErr:"Drag an element from the toolbar, not a file.",
     moved:"Formula moved.",incompleteErr:"Complete the formula before exporting.",
     invalidFmt:"Invalid project format.",invalidFormula:"Invalid formula.",tooLarge:"Worksheet too large.",
-    opened:"Worksheet opened.",needNpp:"Open the editor inside Notepad++.",
+    opened:"Worksheet opened.",needNpp:"Open NeroMath in a supported edition.",
     confirmOpen:"Open another worksheet? Save your changes first.",emptySheet:"The worksheet is empty.",
     startErr:"Startup error: ",
     keyLeft:"Move left",keyRight:"Move right",keyBack:"Delete",keyEnter:"Return to text",
@@ -462,21 +462,25 @@ function setTheme(mode,bg,fg){
   }
 }
 
-function newWorksheet(){
-  if(dirty&&!confirm(lang==="it"?"Nuovo foglio? Le modifiche non salvate saranno scartate. Salva prima per conservarle.":"New worksheet? Unsaved edits will be discarded. Save first to keep them."))return;
+async function confirmAction(message){
+  if(window.NeroMathHost?.confirm)return await window.NeroMathHost.confirm(message);
+  return window.confirm(message);
+}
+async function newWorksheet(){
+  if(dirty&&!(await confirmAction(lang==="it"?"Nuovo foglio? Le modifiche non salvate saranno scartate. Salva prima per conservarle.":"New worksheet? Unsaved edits will be discarded. Save first to keep them.")))return;
   createView();
   dirty=false;recoveredDraftName="";
   clearDraft();
   report("");
   view.focus();
 }
-function native(kind){
+async function native(kind){
   try{
-    if(kind==="newproject"){newWorksheet();return;}
+    if(kind==="newproject"){await newWorksheet();return;}
     if(!window.chrome?.webview){report(T().needNpp,"error");return;}
     if(kind==="expand"){window.chrome.webview.postMessage("expand|1");return;}
-    if(kind==="loadproject"||kind==="pickdraft"){if((dirty||pendingDraft)&&!confirm(T().confirmOpen))return;window.chrome.webview.postMessage(kind+"|1");return;}
-    if(kind==="saveproject"){if(pendingDraft&&!confirm(T().confirmOpen))return;sendHost("saveproject",JSON.stringify(project()));return;}
+    if(kind==="loadproject"||kind==="pickdraft"){if((dirty||pendingDraft)&&!(await confirmAction(T().confirmOpen)))return;window.chrome.webview.postMessage(kind+"|1");return;}
+    if(kind==="saveproject"){if(pendingDraft&&!(await confirmAction(T().confirmOpen)))return;sendHost("saveproject",JSON.stringify(project()));return;}
     const text=markdown();
     if(!text.trim()){report(T().emptySheet,"error");return;}
     if(kind==="pdf")preparePrint();
@@ -632,9 +636,9 @@ customElements.whenDefined("math-field").then(()=>{
   });
   document.getElementById("lang").addEventListener("change",e=>applyLang(e.target.value));
 
-  document.getElementById("recovery-restore")?.addEventListener("click",()=>{
+  document.getElementById("recovery-restore")?.addEventListener("click",async()=>{
     if(!pendingDraft)return;
-    if(dirty&&!confirm(T().confirmOpen))return;
+    if(dirty&&!(await confirmAction(T().confirmOpen)))return;
     const raw=pendingDraft;
     if(!importProject(raw,true))return;
     recoveredDraftName=pendingDraftName;pendingDraftName="";pendingDraft=null;

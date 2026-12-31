@@ -95,6 +95,17 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator(".math-node").count(),0);
     assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),{version:2,doc:{type:"doc",content:[{type:"paragraph"}]}});
     console.log("New worksheet: cancellation preserves dirty document; explicit discard resets it");
+    // Hosts that sandbox browser modals supply an asynchronous confirmation.
+    await page.locator(".ProseMirror").click();await page.keyboard.insertText("Host confirmation test");
+    const asyncOriginal=await page.evaluate(()=>window.NeroMathQA.project());
+    await page.evaluate(()=>{window.NeroMathHost={confirm:async()=>false};});
+    await page.locator("#newproject").click();
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),asyncOriginal);
+    await page.evaluate(()=>{window.NeroMathHost={confirm:async()=>true};});
+    await page.locator("#newproject").click();
+    await page.waitForFunction(()=>window.NeroMathQA.project().doc.content[0].content===undefined);
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),{version:2,doc:{type:"doc",content:[{type:"paragraph"}]}});
+    console.log("Sandboxed host asynchronous confirmation: cancel and accept");
     assert.deepEqual(errors,[]);
     assert.deepEqual(remote,[]);
   } finally {await browser.close();server.close();}
