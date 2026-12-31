@@ -87,6 +87,8 @@ Puoi cliccare sui simboli per inserirli al cursore o trascinarli nel punto in cu
 
 ## Simboli e annotazioni
 
+Nel ramo di sviluppo corrente i pulsanti rapidi ∞, −∞, +∞ e ℝ sono sempre visibili, indipendentemente dalla categoria. Per scrivere il dominio di un polinomio, inserisci una formula in linea, scrivi D(f)= e clicca ℝ. Per un intervallo, cerca «intervallo» oppure usa Geometria e vettori: trovi intervalli aperti, chiusi, semiaperti e illimitati.
+
 Le categorie sono **Base**, **Annotazioni**, **Analisi**, **Funzioni**, **Insiemi e logica**, **Matrici e sistemi**, **Greco**, **Probabilità**, **Geometria e vettori**. Cerca ad esempio «integrale definito», «radice», «matrice» o «derivata».
 
 ### Semplificare una frazione come sul quaderno

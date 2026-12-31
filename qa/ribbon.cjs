@@ -15,14 +15,29 @@ const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("n
     const groups=await page.locator(".ribbon-group:visible").evaluateAll(els=>els.map(e=>e.getAttribute("aria-label")));
     assert.deepEqual(groups,["Documento","Esporta","Cronologia","Testo","Struttura","Formule","Inserisci","Tastiera"]);
     assert.equal(await page.locator(".host-tools").isHidden(),true);
+    await page.getByRole("tab",{name:"Analisi",exact:true}).click();
+    assert.equal(await page.locator("#quick-symbols button").count(),4);
+    for(const label of ["Infinito","Infinito negativo","Infinito positivo","Numeri reali"]){
+      assert.ok(await page.locator("#quick-symbols").getByRole("button",{name:label,exact:true}).isVisible());
+    }
+    await page.locator("#symbol-search").fill("meno infinito");
+    assert.ok(await page.locator("#palette").getByRole("button",{name:"Infinito negativo",exact:true}).isVisible());
+    await page.locator("#symbol-search").fill("intervallo semiaperto");
+    assert.equal(await page.locator("#palette button").count(),2);
+    await page.locator("#symbol-search").press("Escape");
     await page.locator("#lang").selectOption("en");
+    assert.ok(await page.locator("#quick-symbols").getByRole("button",{name:"Infinity",exact:true}).isVisible());
     assert.equal(await page.locator(".ribbon-group").first().getAttribute("aria-label"),"Document");
     await page.locator(".ProseMirror").click();
     await page.keyboard.type("Text ");
     await page.locator("#mathinline").click();
     await page.locator("math-field").first().evaluate(f=>{f.value="x^2";f.dispatchEvent(new Event("input",{bubbles:true}));});
+    await page.locator("#quick-symbols").getByRole("button",{name:"Infinity",exact:true}).click();
+    await page.waitForFunction(()=>JSON.stringify(window.NeroMathQA.project()).includes("infty"));
     await page.locator("#keyboard").click();
     assert.equal(await page.locator("#keypanel").isVisible(),true);
+    assert.ok(await page.locator("#keygroups").getByRole("button",{name:"Probability",exact:true}).isVisible());
+    assert.ok(await page.locator("#keygroups").getByRole("button",{name:"Geometry",exact:true}).isVisible());
     await page.setViewportSize({width:660,height:760});
     assert.ok(await page.locator("#canvas").evaluate(e=>e.getBoundingClientRect().height>100));
     // Toolbar groups may scroll horizontally, but controls remain keyboard and click reachable.

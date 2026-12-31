@@ -1,6 +1,10 @@
-// Catalog of localized mathematical templates: [label, LaTeX, Italian, English].
+// Catalog of localized mathematical templates: [label, LaTeX, Italian, English, optional search aliases].
 export const groups = {
   "Base": [
+    ["∞","\\infty","Infinito","Infinity","infty infinito infinity inf"],
+    ["−∞","-\\infty","Infinito negativo","Negative infinity","meno infinito -inf -infty"],
+    ["+∞","+\\infty","Infinito positivo","Positive infinity","piu infinito +inf +infty"],
+    ["ℝ","\\mathbb{R}","Numeri reali","Real numbers","dominio reals"],
     ["frac","\\frac{#?}{#?}","Frazione","Fraction"],
     ["√","\\sqrt{#?}","Radice quadrata","Square root"],
     ["ⁿ√","\\sqrt[#?]{#?}","Radice n-esima","n-th root"],
@@ -13,13 +17,23 @@ export const groups = {
     ["( )","\\left(#?\\right)","Parentesi","Parentheses"],
     ["[ ]","\\left[#?\\right]","Quadre","Brackets"],
     ["|x|","\\left|#?\\right|","Valore assoluto","Absolute value"],
-    ["∞","\\infty","Infinito","Infinity"],
     ["π","\\pi","Pi greco","Pi"],
     ["≤","\\le","Minore uguale","Less or equal"],
     ["≥","\\ge","Maggiore uguale","Greater or equal"],
     ["≠","\\ne","Diverso","Not equal"],
     ["≈","\\approx","Approssimativamente","Approximately"],
-    ["…","\\ldots","Puntini","Ellipsis"]
+    ["…","\\ldots","Puntini","Ellipsis"],
+    ["=","=","Uguale","Equals"],
+    ["<","<","Minore","Less than"],
+    [">",">","Maggiore","Greater than"],
+    ["%","\\%","Percentuale","Percent"],
+    ["x²","#?^{2}","Quadrato","Square"],
+    ["x³","#?^{3}","Cubo","Cube"],
+    ["x⁻¹","#?^{-1}","Reciproco","Reciprocal"],
+    ["−","-","Meno","Minus"],
+    ["+","+","Più","Plus"],
+    ["∝","\\propto","Proporzionale","Proportional"],
+    ["≡","\\equiv","Identità","Identity"]
   ],
   "Annotazioni": [
     ["╱x","\\cancel{#0}","Barra fattore selezionato","Cancel selected factor"],
@@ -53,7 +67,18 @@ export const groups = {
     ["aₙ","a_{#?}","Successione","Sequence"],
     ["Δ","\\Delta","Delta","Delta"],
     ["→","\\to","Tende a","Approaches"],
-    ["ε","\\varepsilon","Epsilon","Epsilon"]
+    ["ε","\\varepsilon","Epsilon","Epsilon"],
+    ["x→−∞","\\lim_{x\\to-\\infty}#?","Limite a meno infinito","Limit to negative infinity"],
+    ["x→+∞","\\lim_{x\\to+\\infty}#?","Limite a più infinito","Limit to positive infinity"],
+    ["f⁽ⁿ⁾","f^{(#?)}\\left(#?\\right)","Derivata n-esima","Nth derivative"],
+    ["d²/dx²","\\frac{d^2}{dx^2}#?","Derivata seconda operatore","Second derivative operator"],
+    ["∫∞","\\int_{#?}^{\\infty}#?\\,dx","Integrale improprio","Improper integral"],
+    ["∭","\\iiint #?\\,dV","Integrale triplo","Triple integral"],
+    ["∮","\\oint #?\\,dx","Integrale di circuito","Contour integral"],
+    ["dy","dy","Differenziale dy","Differential dy"],
+    ["dx","dx","Differenziale dx","Differential dx"],
+    ["aₙ→L","a_{#?}\\to#?","Convergenza successione","Sequence convergence"],
+    ["Σ∞","\\sum_{#?}^{\\infty}#?","Serie infinita","Infinite series"]
   ],
   "Funzioni": [
     ["sin","\\sin\\left(#?\\right)","Seno","Sine"],
@@ -72,7 +97,17 @@ export const groups = {
     ["sup","\\sup #?","Estremo superiore","Supremum"],
     ["inf","\\inf #?","Estremo inferiore","Infimum"],
     ["⌊x⌋","\\lfloor#?\\rfloor","Parte intera","Floor"],
-    ["⌈x⌉","\\lceil#?\\rceil","Arrotondamento superiore","Ceiling"]
+    ["⌈x⌉","\\lceil#?\\rceil","Arrotondamento superiore","Ceiling"],
+    ["D(f)","D(f)","Dominio della funzione","Domain of function"],
+    ["Im(f)","\\operatorname{Im}(f)","Immagine della funzione","Image of function"],
+    ["f⁻¹","f^{-1}\\left(#?\\right)","Funzione inversa","Inverse function"],
+    ["f:A→B","f\\colon #?\\to#?","Applicazione tra insiemi","Mapping between sets"],
+    ["x↦y","x\\mapsto #?","Legge di funzione","Maps to"],
+    ["sgn","\\operatorname{sgn}\\left(#?\\right)","Segno della funzione","Sign function"],
+    ["log₁₀","\\log_{10}\\left(#?\\right)","Logaritmo decimale","Common logarithm"],
+    ["sinh","\\sinh\\left(#?\\right)","Seno iperbolico","Hyperbolic sine"],
+    ["cosh","\\cosh\\left(#?\\right)","Coseno iperbolico","Hyperbolic cosine"],
+    ["tanh","\\tanh\\left(#?\\right)","Tangente iperbolica","Hyperbolic tangent"]
   ],
   "Insiemi e logica": [
     ["ℕ","\\mathbb{N}","Naturali","Naturals"],
@@ -97,7 +132,15 @@ export const groups = {
     ["⇔","\\Leftrightarrow","Se e solo se","If and only if"],
     ["↔","\\leftrightarrow","Doppia freccia","Double arrow"],
     ["⊕","\\oplus","XOR","XOR"],
-    ["{ }","\\left\\{#?\\right\\}","Insieme","Set braces"]
+    ["{ }","\\left\\{#?\\right\\}","Insieme","Set braces"],
+    ["ℝ⁺","\\mathbb{R}^{+}","Reali positivi","Positive reals"],
+    ["ℝ∖{0}","\\mathbb{R}\\setminus\\{0\\}","Reali non nulli","Nonzero reals"],
+    ["Aᶜ","#?^{c}","Complementare","Complement"],
+    ["∃!","\\exists!","Esiste unico","Unique existence"],
+    ["⊇","\\supseteq","Sovrainsieme","Superset"],
+    ["⊈","\\nsubseteq","Non sottoinsieme","Not a subset"],
+    ["A×B","#?\\times#?","Prodotto cartesiano","Cartesian product"],
+    ["|A|","\\left|#?\\right|","Cardinalità insieme","Set cardinality"]
   ],
   "Matrici e sistemi": [
     ["2×2","\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}","Matrice 2 × 2","2 × 2 Matrix"],
@@ -111,7 +154,16 @@ export const groups = {
     ["n!","#?!","Fattoriale","Factorial"],
     ["n k","\\binom{#?}{#?}","Coefficiente binomiale","Binomial"],
     ["mod","\\bmod","Modulo","Modulo"],
-    ["O(n)","O\\left(#?\\right)","Complessità","Big-O"]
+    ["O(n)","O\\left(#?\\right)","Complessità","Big-O"],
+    ["2×1","\\begin{pmatrix}#?\\\\#?\\end{pmatrix}","Vettore colonna","Column vector"],
+    ["3×1","\\begin{pmatrix}#?\\\\#?\\\\#?\\end{pmatrix}","Vettore colonna 3D","3D column vector"],
+    ["⋯","\\cdots","Puntini orizzontali","Horizontal dots"],
+    ["⋮","\\vdots","Puntini verticali","Vertical dots"],
+    ["⋱","\\ddots","Puntini diagonali","Diagonal dots"],
+    ["rank","\\operatorname{rank}\\left(#?\\right)","Rango matrice","Matrix rank"],
+    ["tr","\\operatorname{tr}\\left(#?\\right)","Traccia matrice","Matrix trace"],
+    ["Θ(n)","\\Theta\\left(#?\\right)","Complessità Theta","Big Theta"],
+    ["Ω(n)","\\Omega\\left(#?\\right)","Complessità Omega","Big Omega"]
   ],
   "Greco": [
     ["α","\\alpha","Alfa","Alpha"],
@@ -156,7 +208,12 @@ export const groups = {
     ["n!","#?!","Fattoriale","Factorial"],
     ["∼","\\sim","Distribuito come","Distributed as"],
     ["N","\\mathcal{N}\\left(#?,#?\\right)","Distribuzione normale","Normal distribution"],
-    ["P","\\operatorname{Poisson}\\left(#?\\right)","Distribuzione di Poisson","Poisson distribution"]
+    ["P","\\operatorname{Poisson}\\left(#?\\right)","Distribuzione di Poisson","Poisson distribution"],
+    ["ρ","\\rho","Correlazione","Correlation"],
+    ["P(X≤x)","P\\left(#?\\le#?\\right)","Probabilità cumulativa","Cumulative probability"],
+    ["F(x)","F\\left(#?\\right)","Funzione di ripartizione","Cumulative distribution function"],
+    ["s²","s^2","Varianza campionaria","Sample variance"],
+    ["B(n,p)","\\operatorname{Bin}\\left(#?,#?\\right)","Distribuzione binomiale","Binomial distribution"]
   ],
   "Geometria e vettori": [
     ["∠","\\angle","Angolo","Angle"],
@@ -172,6 +229,15 @@ export const groups = {
     ["∇²","\\nabla^2","Laplaciano","Laplacian"],
     ["∂","\\partial","Derivata parziale","Partial derivative"],
     ["[a,b]","\\left[#?,#?\\right]","Intervallo chiuso","Closed interval"],
-    ["(a,b)","\\left(#?,#?\\right)","Intervallo aperto","Open interval"]
+    ["(a,b)","\\left(#?,#?\\right)","Intervallo aperto","Open interval"],
+    ["[a,b)","\\left[#?,#?\\right)","Intervallo semiaperto a destra","Right-open interval"],
+    ["(a,b]","\\left(#?,#?\\right]","Intervallo semiaperto a sinistra","Left-open interval"],
+    ["(−∞,b]","\\left(-\\infty,#?\\right]","Intervallo illimitato chiuso a destra","Left unbounded closed interval"],
+    ["[a,+∞)","\\left[#?,+\\infty\\right)","Intervallo illimitato chiuso a sinistra","Right unbounded closed interval"],
+    ["(a,+∞)","\\left(#?,+\\infty\\right)","Intervallo illimitato aperto a sinistra","Right unbounded open interval"],
+    ["(−∞,b)","\\left(-\\infty,#?\\right)","Intervallo illimitato aperto a destra","Left unbounded open interval"],
+    ["(−∞,+∞)","\\left(-\\infty,+\\infty\\right)","Intervallo di tutti i reali","Entire real line","dominio reale"],
+    ["(x,y)","\\left(#?,#?\\right)","Coordinate punto","Point coordinates"],
+    ["(x,y,z)","\\left(#?,#?,#?\\right)","Coordinate 3D","3D coordinates"]
   ]
 };

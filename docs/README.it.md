@@ -23,7 +23,7 @@ Scrivi testo normale e formule nello stesso foglio A4. Clicca o trascina i simbo
 
 1. Scarica l'edizione HTML e aprila sul computer (oppure scegli uno degli altri pacchetti).
 2. Scrivi sul foglio A4; usa Ctrl+M per inserire una formula in linea o Ctrl+Shift+M per inserirla centrata.
-3. Usa le categorie della tavolozza per inserire simboli e annotazioni, poi premi Esc per tornare al testo.
+3. Usa le categorie della tavolozza (222 voci nel ramo di sviluppo, che aggiunge anche i pulsanti rapidi ∞, −∞, +∞ e ℝ) per inserire simboli e annotazioni, poi premi Esc per tornare al testo.
 4. Salva il file modificabile `.nmath` ed esporta una copia PDF. In VS Code l'export PDF avviene tramite HTML stampabile.
 
 [Installazione e guida passo passo](USER-GUIDE.it.md)

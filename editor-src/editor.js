@@ -44,7 +44,7 @@ const i18n={
     startErr:"Errore di avvio: ",
     keyLeft:"Sposta a sinistra",keyRight:"Sposta a destra",keyBack:"Cancella",keyEnter:"Torna al testo",
     tabs:{"Base":"Base","Annotazioni":"Annotazioni","Analisi":"Analisi","Funzioni":"Funzioni","Insiemi e logica":"Insiemi e logica","Matrici e sistemi":"Matrici e sistemi","Greco":"Greco","Probabilità":"Probabilità","Geometria e vettori":"Geometria e vettori"},
-    keyGroups:{"123":"123","Annotazioni":"Annotazioni","Analisi":"Analisi","Funzioni":"Funzioni","Simboli":"Simboli","Greco":"Greco","Matrici":"Matrici"},
+    keyGroups:{"123":"123","Base":"Base","Probabilità":"Probabilità","Geometria":"Geometria","Annotazioni":"Annotazioni","Analisi":"Analisi","Funzioni":"Funzioni","Simboli":"Simboli","Greco":"Greco","Matrici":"Matrici"},
     hostMap:{}
   },
   en:{
@@ -73,7 +73,7 @@ const i18n={
     startErr:"Startup error: ",
     keyLeft:"Move left",keyRight:"Move right",keyBack:"Delete",keyEnter:"Return to text",
     tabs:{"Base":"Basic","Annotazioni":"Annotations","Analisi":"Calculus","Funzioni":"Functions","Insiemi e logica":"Sets & Logic","Matrici e sistemi":"Matrices","Greco":"Greek","Probabilità":"Probability","Geometria e vettori":"Geometry & Vectors"},
-    keyGroups:{"123":"123","Annotazioni":"Annotations","Analisi":"Calculus","Funzioni":"Functions","Simboli":"Symbols","Greco":"Greek","Matrici":"Matrices"},
+    keyGroups:{"123":"123","Base":"Basic","Probabilità":"Probability","Geometria":"Geometry","Annotazioni":"Annotations","Analisi":"Calculus","Funzioni":"Functions","Simboli":"Symbols","Greco":"Greek","Matrici":"Matrices"},
     hostMap:{
       "Foglio modificabile salvato.":"Editable worksheet saved.",
       "Salvataggio annullato.":"Save cancelled.",
@@ -478,13 +478,23 @@ function symbolMatches(){
   const q=normalizeSearch(searchBox?.value.trim()||"");
   if(!q)return groups[category];
   const terms=q.split(/\s+/);
+  const seen=new Set();
   return Object.values(groups).flat().filter(item=>{
     const names=normalizeSearch(item.join(" "));
-    return terms.every(term=>names.includes(term));
+    if(!terms.every(term=>names.includes(term))||seen.has(item[1]))return false;
+    seen.add(item[1]);return true;
   });
 }
 function clearSymbolSearch(){if(searchBox)searchBox.value="";}
 function renderPalette(){
+  const quick=document.getElementById("quick-symbols");
+  if(quick){
+    quick.setAttribute("aria-label",lang==="it"?"Simboli rapidi":"Quick symbols");
+    quick.replaceChildren(...groups.Base.filter(item=>["∞","−∞","+∞","ℝ"].includes(item[0])).map(item=>{
+      const spec={kind:"symbol",latex:item[1]};
+      return button(item[0],tipOf(item),()=>insertTool(spec),spec);
+    }));
+  }
   const keys=Object.keys(groups);
   const tabsEl=document.getElementById("tabs");
   tabsEl.replaceChildren(...keys.map((k,idx)=>{
@@ -722,7 +732,7 @@ window.addEventListener("beforeprint",preparePrint);
 customElements.whenDefined("math-field").then(()=>{
   const keyPanel=document.getElementById("keypanel"),workarea=document.getElementById("workarea"),keyToggle=document.getElementById("keyboard"),keyGrid=document.getElementById("keygrid"),keyGroups=document.getElementById("keygroups");
   const numbers=[["7","7","Sette","Seven"],["8","8","Otto","Eight"],["9","9","Nove","Nine"],["÷","\\div","Divisione","Divide"],["4","4","Quattro","Four"],["5","5","Cinque","Five"],["6","6","Sei","Six"],["×","\\times","Moltiplicazione","Multiply"],["1","1","Uno","One"],["2","2","Due","Two"],["3","3","Tre","Three"],["−","-","Meno","Minus"],["0","0","Zero","Zero"],[".",".","Punto","Decimal point"],["=","=","Uguale","Equals"],["+","+","Più","Plus"],["frac","\\frac{#?}{#?}","Frazione","Fraction"],["√","\\sqrt{#?}","Radice","Square root"],["x²","#?^{2}","Quadrato","Square"],["xⁿ","#?^{#?}","Potenza","Power"],["(","(","Parentesi aperta","Left parenthesis"],[")",")","Parentesi chiusa","Right parenthesis"],["π","\\pi","Pi greco","Pi"],["∞","\\infty","Infinito","Infinity"]];
-  const keyboardGroups={"123":numbers,"Annotazioni":groups.Annotazioni,"Analisi":groups.Analisi,"Funzioni":groups.Funzioni,"Simboli":groups["Insiemi e logica"],"Greco":groups.Greco,"Matrici":groups["Matrici e sistemi"]};
+  const keyboardGroups={"123":numbers,"Base":groups.Base,"Annotazioni":groups.Annotazioni,"Analisi":groups.Analisi,"Funzioni":groups.Funzioni,"Simboli":groups["Insiemi e logica"],"Greco":groups.Greco,"Matrici":groups["Matrici e sistemi"],"Probabilità":groups.Probabilità,"Geometria":groups["Geometria e vettori"]};
 
   function keyCommand(command){if(activeMath?.dom.isConnected){activeMath.field.focus();activeMath.field.executeCommand(command);}}
   function renderKeys(name){

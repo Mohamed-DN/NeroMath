@@ -50,7 +50,7 @@ VS Code exports printable HTML which you open in a browser to save as PDF. The p
 
 - Type text before, between and after math without breaking the flow.
 - Work on separated A4 pages (default) or in a continuous view.
-- Create fractions, roots, limits, derivatives, integrals, sums, matrices, systems, vectors and probability expressions from nine searchable symbol categories.
+- Main branch: use 222 symbol and template entries across nine searchable categories, including fractions, roots, limits, derivatives, integrals, intervals, matrices, vectors and probability. The quick strip keeps ∞, −∞, +∞ and ℝ available in every category.
 - Mark algebraic steps by hand: cancellation, residual values, braces, boxed results and implication arrows.
 - Insert editable tables, local images and numerical function graphs.
 - Use the docked mathematical keypad, white or dark paper, zoom and Italian/English interface.

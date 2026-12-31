@@ -581,3 +581,9 @@ html[lang=en] .ribbon-group::after{content:attr(data-group-en)}
 menclose[notation~="updiagonalstrike"]{background-image:linear-gradient(to bottom right,transparent calc(50% - .5px),currentColor 50%,transparent calc(50% + .5px));print-color-adjust:exact;-webkit-print-color-adjust:exact}
 menclose[notation~="downdiagonalstrike"]{background-image:linear-gradient(to top right,transparent calc(50% - .5px),currentColor 50%,transparent calc(50% + .5px));print-color-adjust:exact;-webkit-print-color-adjust:exact}
 menclose[notation~="updiagonalstrike"][notation~="downdiagonalstrike"]{background-image:linear-gradient(to bottom right,transparent calc(50% - .5px),currentColor 50%,transparent calc(50% + .5px)),linear-gradient(to top right,transparent calc(50% - .5px),currentColor 50%,transparent calc(50% + .5px))}
+
+/* Always-visible essentials, independent of the selected symbol category. */
+#quick-symbols{display:flex;align-items:center;gap:3px;flex:none;padding:3px 6px;border-right:1px solid var(--border)}
+#quick-symbols button{min-width:28px;height:26px;padding:2px 5px;background:var(--bg-surface);border:1px solid var(--border);border-radius:4px;color:var(--ink);font:15px/1 var(--font-math);white-space:nowrap}
+#quick-symbols button:hover{background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent)}
+@media(max-width:500px){#quick-symbols{gap:2px;padding:2px 3px}#quick-symbols button{min-width:23px;padding:1px 3px;font-size:13px}}

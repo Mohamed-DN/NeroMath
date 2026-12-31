@@ -87,6 +87,8 @@ Click a template to insert it at the caret, or drag it to the desired writing po
 
 ## Symbols and mathematical annotations
 
+In the current development branch, the quick-symbol strip keeps ∞, −∞, +∞ and ℝ visible even when another category is selected. To write the domain of a polynomial, insert an inline formula, type D(f)= and click ℝ. To write an interval, search for “interval” or use Geometry & Vectors, which includes open, closed, half-open and unbounded intervals.
+
 Search by name (for instance, "definite integral" / "integrale definito") or select a category: Basic, Annotations, Calculus, Functions, Sets & Logic, Matrices, Greek, Probability, Geometry & Vectors (labels follow the selected language).
 
 To simplify a fraction on paper, for example 18/12 = 3/2:
