@@ -54,9 +54,30 @@ exports.run=async()=>{
     await frame.locator("#autosave-state").waitFor({state:"visible"});
     await frame.waitForFunction(()=>document.getElementById("autosave-state").textContent.length>0);
     // Verify the real extension host wrote the draft to its isolated profile.
+    const profile=process.env.NEROMATH_VSCODE_PROFILE;
+    if(profile){
+      const drafts=path.join(profile,"User","globalStorage","mohamed-dn.neromath","drafts");
+      const names=(await fs.readdir(drafts)).filter(name=>/^draft-\d+-\d+\.nmath$/.test(name));
+      const bodies=await Promise.all(names.map(name=>fs.readFile(path.join(drafts,name),"utf8")));
+      assert.ok(bodies.some(body=>body.includes("Before LEFT")&&body.includes("x+1")));
+    }
+    // Close only our synthetic worksheet and recover its inactive autosave
+    // through a new real extension tab.
+    panel.dispose();
+    await new Promise(resolve=>setTimeout(resolve,300));
+    const recoveryPanel=await vscode.commands.executeCommand("neromath.open");
+    assert.ok(recoveryPanel?.webview);
+    const recovery=await worksheetFrame(browser);
+    await recovery.locator("#recovery-banner").waitFor({state:"visible"});
+    await recovery.locator("#recovery-restore").click();
+    await recovery.waitForFunction(()=>window.NeroMathQA.project().doc.content[0]?.content?.[0]?.text==="Before LEFT ");
+    const recovered=await recovery.evaluate(()=>window.NeroMathQA.project().doc.content[0].content.map(n=>n.type==="text"?n.text:n.attrs.latex));
+    assert.deepEqual(recovered,["Before LEFT ","x+1","RIGHT  after."]);
+    assert.ok(await recovery.evaluate(()=>typeof window.NeroMathHost.confirm==="function"));
+    recoveryPanel.dispose();
     const extension=vscode.extensions.getExtension("Mohamed-DN.neromath");
     assert.ok(extension?.isActive);
-    const result="VS Code desktop webview: activated, local assets loaded, .nmath host open, inline caret preserved, keypad, PDF via browser label, real autosave roundtrip OK";
+    const result="VS Code desktop webview: activated, local assets loaded, .nmath host open, inline caret preserved, keypad, PDF via browser label, real autosave and close/reopen recovery OK";
     await fs.writeFile(results,result);
     console.log(result);
   }catch(error){await fs.writeFile(results,String(error.stack||error));throw error;}
