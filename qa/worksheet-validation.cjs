@@ -106,6 +106,14 @@ const server=http.createServer((req,res)=>{
     await page.waitForFunction(()=>window.NeroMathQA.project().doc.content[0].content===undefined);
     assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),{version:2,doc:{type:"doc",content:[{type:"paragraph"}]}});
     console.log("Sandboxed host asynchronous confirmation: cancel and accept");
+    // Continuous typing without a 1.2 second idle gap must still persist a draft.
+    await page.evaluate(()=>window.__messages.length=0);
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.type("abcdefghijklmn",{delay:300});
+    const periodic=await page.evaluate(()=>window.__messages.filter(m=>m.startsWith("autosave|")));
+    assert.ok(periodic.length>0,"continuous typing never autosaved");
+    assert.ok(JSON.parse(periodic[0].slice(9)).doc.content[0].content[0].text.length>=5);
+    console.log("Bounded autosave during uninterrupted typing: OK");
     assert.deepEqual(errors,[]);
     assert.deepEqual(remote,[]);
   } finally {await browser.close();server.close();}

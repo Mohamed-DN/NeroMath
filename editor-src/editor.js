@@ -101,7 +101,7 @@ let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","bloc
 let marks=basic.spec.marks.remove("link").append({underline:{parseDOM:[{tag:"u"}],toDOM(){return ["u",0];}}});
 const schema=new Schema({nodes,marks});
 
-let view,activeMath=null,dirty=false,seq=0,category="Base",activeKeyGroup="123",lang="it",autosaveTimer=null,pendingDraft=null,pendingDraftName="",recoveredDraftName="";
+let view,activeMath=null,dirty=false,seq=0,category="Base",activeKeyGroup="123",lang="it",autosaveTimer=null,autosaveMaxTimer=null,pendingDraft=null,pendingDraftName="",recoveredDraftName="";
 const feedback=document.getElementById("feedback"),counter=document.getElementById("count"),pagesEl=document.getElementById("pages"),autosaveEl=document.getElementById("autosave-state"),pageGuides=document.getElementById("page-guides");
 const recoveryBanner=document.getElementById("recovery-banner"),recoveryText=document.getElementById("recovery-text");
 const T=()=>i18n[lang]||i18n.it;
@@ -171,13 +171,21 @@ function sendHost(kind,payload){
   window.chrome.webview.postMessage(message);
   return true;
 }
+function stopAutosaveTimers(){
+  if(autosaveTimer!==null)clearTimeout(autosaveTimer);
+  if(autosaveMaxTimer!==null)clearTimeout(autosaveMaxTimer);
+  autosaveTimer=null;autosaveMaxTimer=null;
+}
 function scheduleAutosave(){
-  if(autosaveTimer)clearTimeout(autosaveTimer);
+  if(autosaveTimer!==null)clearTimeout(autosaveTimer);
   autosaveTimer=setTimeout(runAutosave,1200);
+  // Trailing debounce alone never runs during uninterrupted typing.
+  // Limit how long the latest draft can remain only in the renderer.
+  if(autosaveMaxTimer===null)autosaveMaxTimer=setTimeout(runAutosave,3000);
 }
 
 function runAutosave(){
-  autosaveTimer=null;
+  stopAutosaveTimers();
   if(!view||!dirty||pendingDraft)return;
   if(!hasContent(view.state.doc)){clearDraft();return;}
   const payload=JSON.stringify(project());
@@ -191,7 +199,7 @@ function runAutosave(){
 }
 
 function clearDraft(){
-  if(autosaveTimer){clearTimeout(autosaveTimer);autosaveTimer=null;}
+  stopAutosaveTimers();
   pendingDraft=null;pendingDraftName="";
   storageDel(STORAGE_DRAFT);
   if(recoveryBanner)recoveryBanner.hidden=true;
