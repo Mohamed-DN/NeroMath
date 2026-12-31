@@ -1,0 +1,66 @@
+{
+  "name": "neromath",
+  "displayName": "NeroMath",
+  "description": "Offline visual mathematics worksheet editor with editable inline formulas and A4 printing",
+  "publisher": "Mohamed-DN",
+  "version": "0.8.0",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Education"
+  ],
+  "keywords": [
+    "mathematics",
+    "worksheet",
+    "formula",
+    "offline"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mohamed-DN/NeroMath.git"
+  },
+  "main": "./extension.js",
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onCommand:neromath.open",
+    "onCommand:neromath.openWorksheet"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "neromath.open",
+        "title": "NeroMath: Open New Worksheet"
+      },
+      {
+        "command": "neromath.openWorksheet",
+        "title": "NeroMath: Open Worksheet"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "neromath.openWorksheet",
+          "when": "resourceExtname == .nmath",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/host.test.js"
+  },
+  "files": [
+    "extension.js",
+    "host.js",
+    "assets/**",
+    "licenses/**",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY.md"
+  ]
+}
