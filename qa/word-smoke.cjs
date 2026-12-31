@@ -8,7 +8,8 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://127.0
  const errors=[],remote=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(!r.url().startsWith("http://127.0.0.1:")&&!r.url().startsWith("data:")&&!r.url().startsWith("blob:"))remote.push(r.url());});
  await page.addInitScript(()=>{window.__messages=[];const listeners=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:s=>window.__messages.push(s),addEventListener:(name,fn)=>listeners.push(fn)};window.__nativeReply=s=>listeners.forEach(fn=>fn({data:s}));});
  await page.goto("http://127.0.0.1:"+server.address().port+"/index.html");await page.waitForSelector(".ProseMirror");
- assert.equal(await page.locator("#tabs button").count(),8);
+ assert.equal(await page.locator("#tabs button").count(),9);
+ assert.ok(await page.getByRole("tab",{name:"Annotazioni",exact:true}).isVisible());
  await page.locator("#symbol-search").fill("integrale definito");
  assert.equal(await page.locator("#palette button").count(),1);
  assert.equal(await page.locator("#palette button").first().getAttribute("aria-label"),"Integrale definito");
