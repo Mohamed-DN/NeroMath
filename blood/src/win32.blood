@@ -25,6 +25,10 @@ pub const SW_SHOW: i32 = 5
 
 pub const MB_OK: u32 = 0x0000_0000
 pub const MB_ICONERROR: u32 = 0x0000_0010
+pub const MB_YESNO: u32 = 0x0000_0004
+pub const MB_ICONWARNING: u32 = 0x0000_0030
+pub const MB_DEFBUTTON2: u32 = 0x0000_0100
+pub const IDYES: i32 = 6
 
 pub const GA_ROOT: u32 = 2
 pub const IDC_ARROW: u64 = 32512
@@ -452,6 +456,16 @@ pub fn path_exists(path: str) -> bool needs { Win32 } {
 
 /// Writes UTF-8 bytes atomically via a `.tmp` sibling and `MoveFileExW`.
 pub fn write_utf8_atomic(path: str, content: str) -> bool needs { Win32 } {
+    write_atomic(path, content, .None)
+}
+
+/// Bound saves recheck disk contents just before replacing the target. An
+/// observation of None is also significant (missing/unreadable/oversized).
+pub fn write_utf8_atomic_checked(path: str, content: str, observed: Option<str>) -> bool needs { Win32 } {
+    write_atomic(path, content, .Some(observed.clone()))
+}
+
+priv fn write_atomic(path: str, content: str, expected: Option<Option<str>>) -> bool needs { Win32 } {
     let nonce = new_draft_name()
     let tmp = "$path.$nonce.tmp"
     let w_tmp = to_wide_nul(tmp)
@@ -483,6 +497,12 @@ pub fn write_utf8_atomic(path: str, content: str) -> bool needs { Win32 } {
     if !ok {
         let _ = Win32.delete_file_w(w_tmp)
         return false
+    }
+    if expected is .Some(observed) {
+        if read_utf8_file(path, neromath.protocol.MAX_MESSAGE_BYTES) != observed {
+            let _ = Win32.delete_file_w(w_tmp)
+            return false
+        }
     }
     let w_dst = to_wide_nul(path)
     if Win32.move_file_ex_w(w_tmp, w_dst, MOVEFILE_REPLACE_EXISTING) != 0 {

@@ -486,6 +486,27 @@ priv fn run_dll_qa(dll_arg: str) -> u8
         std.sys.Stdio.write_out("ERROR: could not isolate QA data directory\n")?
         return 1
     }
+    // Test the production atomic checked-write helper using a fresh synthetic
+    // file only. A stale observation must never replace external edits.
+    let conflict_name = neromath.win32.new_draft_name()
+    let conflict = neromath.win32.join_path(qa_data, conflict_name)
+    if neromath.win32.path_exists(conflict) { return 1 }
+    if !neromath.win32.write_utf8_atomic(conflict, "initial") { return 1 }
+    let before = neromath.win32.read_utf8_file(conflict, 4096)
+    if before != Option<str>.Some("initial") { return 1 }
+    if !neromath.win32.write_utf8_atomic(conflict, "external edit") { return 1 }
+    if neromath.win32.write_utf8_atomic_checked(conflict, "stale overwrite", before) {
+        std.sys.Stdio.write_out("ERROR: stale checked write replaced external edits\n")?
+        return 1
+    }
+    let fresh = neromath.win32.read_utf8_file(conflict, 4096)
+    if fresh != Option<str>.Some("external edit") { return 1 }
+    if !neromath.win32.write_utf8_atomic_checked(conflict, "explicitly confirmed", fresh) { return 1 }
+    if neromath.win32.read_utf8_file(conflict, 4096) != Option<str>.Some("explicitly confirmed") { return 1 }
+    let _ = neromath.win32.Win32.delete_file_w(neromath.win32.to_wide_nul(conflict))
+    if neromath.win32.write_utf8_atomic_checked(conflict, "unexpected recreation", fresh) { return 1 }
+    if neromath.win32.path_exists(conflict) { return 1 }
+    std.sys.Stdio.write_out("Native checked write preserves external edits and missing file on stale save: OK\n")?
     let dll_path = full_path(dll_arg)
     let hmod = QaWin32.load_library_w(neromath.win32.to_wide_nul(dll_path))
     if hmod == 0 {

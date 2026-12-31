@@ -5,29 +5,52 @@ namespace neromath.document
 pub struct Identity {
     priv current: str
     priv pending: str
+    priv current_snapshot: str
+    priv pending_snapshot: str
 }
 
-pub fn new() -> Identity { Identity { current: "", pending: "" } }
+pub fn new() -> Identity { Identity { current: "", pending: "", current_snapshot: "", pending_snapshot: "" } }
 pub fn current(identity: Identity) -> str { identity.current.clone() }
 pub fn waiting(identity: Identity) -> bool { !identity.pending.is_empty() }
 
-pub fn reset(mut identity: Identity) {
-    identity.current = ""
-    identity.pending = ""
-}
-
-pub fn stage(mut identity: Identity, path: str) { identity.pending = path.clone() }
-pub fn reject(mut identity: Identity) { identity.pending = "" }
-pub fn accept(mut identity: Identity) {
-    if !identity.pending.is_empty() {
-        identity.current = identity.pending.clone()
-        identity.pending = ""
+/// Disk content must exactly match the last accepted load or successful save.
+/// A missing, unreadable or oversized file has no observation and is a conflict.
+pub fn unchanged(identity: Identity, observed: Option<str>) -> bool {
+    if identity.current.is_empty() { return false }
+    match observed {
+        .Some(text) => text == identity.current_snapshot,
+        .None => false,
     }
 }
 
-pub fn saved(mut identity: Identity, path: str) {
-    identity.current = path.clone()
+pub fn reset(mut identity: Identity) {
+    identity.current = ""
+    identity.current_snapshot = ""
+    reject(mut identity)
+}
+
+pub fn stage(mut identity: Identity, path: str, content: str) {
+    identity.pending = path.clone()
+    identity.pending_snapshot = content.clone()
+}
+
+pub fn reject(mut identity: Identity) {
     identity.pending = ""
+    identity.pending_snapshot = ""
+}
+
+pub fn accept(mut identity: Identity) {
+    if !identity.pending.is_empty() {
+        identity.current = identity.pending.clone()
+        identity.current_snapshot = identity.pending_snapshot.clone()
+        reject(mut identity)
+    }
+}
+
+pub fn saved(mut identity: Identity, path: str, content: str) {
+    identity.current = path.clone()
+    identity.current_snapshot = content.clone()
+    reject(mut identity)
 }
 
 /// Send the filename only, never the full local filesystem path.
@@ -42,14 +65,14 @@ pub fn basename(path: str) -> str {
 
 test "acceptance is required before binding an imported path" {
     let i = new()
-    saved(mut i, "C:\\old\\old.nmath")
-    stage(mut i, "C:\\new\\bad.nmath")
+    saved(mut i, "C:\\old\\old.nmath", "old")
+    stage(mut i, "C:\\new\\bad.nmath", "bad")
     assert current(i) == "C:\\old\\old.nmath"
     assert waiting(i)
     reject(mut i)
     accept(mut i)
     assert current(i) == "C:\\old\\old.nmath"
-    stage(mut i, "C:\\new\\good.nmath")
+    stage(mut i, "C:\\new\\good.nmath", "good")
     accept(mut i)
     assert current(i) == "C:\\new\\good.nmath"
     assert !waiting(i)
@@ -57,15 +80,38 @@ test "acceptance is required before binding an imported path" {
 
 test "new and save as discard pending paths" {
     let i = new()
-    saved(mut i, "C:\\old\\old.nmath")
-    stage(mut i, "C:\\untrusted.nmath")
+    saved(mut i, "C:\\old\\old.nmath", "old")
+    stage(mut i, "C:\\untrusted.nmath", "untrusted")
     reset(mut i)
     accept(mut i)
     assert current(i).is_empty()
-    stage(mut i, "C:\\other.nmath")
-    saved(mut i, "D:\\saved\\new.nmath")
+    stage(mut i, "C:\\other.nmath", "other")
+    saved(mut i, "D:\\saved\\new.nmath", "new")
     accept(mut i)
     assert current(i) == "D:\\saved\\new.nmath"
     assert basename(current(i)) == "new.nmath"
     assert basename("") == ""
+}
+
+test "bound save conflict uses only the last accepted or successfully saved snapshot" {
+    let i = new()
+    assert !unchanged(i, .None)
+    saved(mut i, "one.nmath", "old")
+    assert unchanged(i, .Some("old"))
+    assert !unchanged(i, .Some("changed"))
+    assert !unchanged(i, .None)
+    stage(mut i, "two.nmath", "pending")
+    assert unchanged(i, .Some("old"))
+    reject(mut i)
+    accept(mut i)
+    assert unchanged(i, .Some("old"))
+    stage(mut i, "two.nmath", "accepted")
+    accept(mut i)
+    assert unchanged(i, .Some("accepted"))
+    assert !unchanged(i, .Some("old"))
+    saved(mut i, "two.nmath", "saved")
+    assert unchanged(i, .Some("saved"))
+    assert !unchanged(i, .Some("accepted"))
+    reset(mut i)
+    assert !unchanged(i, .Some("saved"))
 }

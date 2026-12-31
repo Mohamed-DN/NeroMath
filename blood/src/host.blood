@@ -418,14 +418,37 @@ priv fn save_project(st_ptr: u64, text: str, save_as: bool) needs { std.Unsafe, 
     let choice = if save_as || bound.is_empty() {
         let suggested = if bound.is_empty() { "compito.nmath" } else { neromath.document.basename(bound) }
         choose_file_in(dialog_owner(st), suggested, [("NeroMath (*.nmath)", "*.nmath")], "nmath", true, neromath.win32.parent_dir(bound))
-    } else { Option<str>.Some(bound) }
+    } else { Option<str>.Some(bound.clone()) }
     let .Some(path) = choice else {
         reply_web(st_ptr, "error|Salvataggio annullato.")
         return
     }
     if read_state(st_ptr).closing != 0 { return }
-    if neromath.win32.write_utf8_atomic(path, text) {
-        std.hot.with_box_mut<neromath.document.Identity, ()>(st.document, |mut i| { neromath.document.saved(mut i, path) })
+    // Save As (including the first save) already has an explicit Windows
+    // overwrite prompt. Ordinary bound Save must detect changes since load/save.
+    let checked = !save_as && !bound.is_empty()
+    let observed = if checked { neromath.win32.read_utf8_file(path, neromath.protocol.MAX_MESSAGE_BYTES) } else { Option<str>.None }
+    if checked {
+        let same = std.hot.with_box<neromath.document.Identity, bool>(st.document, |i| neromath.document.unchanged(i, observed))
+        if !same {
+            let answer = neromath.win32.Win32.message_box_w(
+                dialog_owner(st),
+                neromath.win32.to_wide_nul("Il file è stato modificato, rimosso o non è più leggibile dall'ultima apertura o salvataggio.\n\nVuoi sovrascriverlo con questo foglio? Scegli No per conservare il file e usare Salva con nome."),
+                neromath.win32.to_wide_nul("NeroMath - Conflitto salvataggio"),
+                neromath.win32.MB_YESNO | neromath.win32.MB_ICONWARNING | neromath.win32.MB_DEFBUTTON2,
+            )
+            if answer != neromath.win32.IDYES {
+                reply_web(st_ptr, "error|Salvataggio annullato: il file e la bozza sono conservati.")
+                return
+            }
+        }
+        if read_state(st_ptr).closing != 0 { return }
+    }
+    let stored = if checked {
+        neromath.win32.write_utf8_atomic_checked(path, text, observed)
+    } else { neromath.win32.write_utf8_atomic(path, text) }
+    if stored {
+        std.hot.with_box_mut<neromath.document.Identity, ()>(st.document, |mut i| { neromath.document.saved(mut i, path, text) })
         clear_autosave_file(st_ptr)
         project_name(st_ptr)
         reply_web(st_ptr, "ok|Foglio modificabile salvato.")
@@ -450,7 +473,7 @@ priv fn open_project(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, nero
         reply_web(st_ptr, "error|File non valido, non UTF-8 o troppo grande.")
         return
     }
-    std.hot.with_box_mut<neromath.document.Identity, ()>(st.document, |mut i| { neromath.document.stage(mut i, path) })
+    std.hot.with_box_mut<neromath.document.Identity, ()>(st.document, |mut i| { neromath.document.stage(mut i, path, content) })
     reply_web(st_ptr, "load|$content")
 }
 
