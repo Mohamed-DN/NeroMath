@@ -21,3 +21,5 @@ qa/*.png
 qa/native-data*/
 
 /assets/editor.bundle.js
+
+/release/

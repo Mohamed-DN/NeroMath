@@ -40,12 +40,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'blood lint fallito' }
     blood test
     if ($LASTEXITCODE -ne 0) { throw 'blood test fallito' }
-    blood build neromath --emit cdylib --target x86_64-pc-windows-msvc -o ..\dist-v06\NeroMath\NeroMath.dll
+    blood build neromath --emit cdylib --target x86_64-pc-windows-msvc -o ..\build\NeroMath.dll
     if ($LASTEXITCODE -ne 0) { throw 'Build Blood DLL fallita' }
 } finally {
     Pop-Location
 }
 
+Copy-Item -LiteralPath build\NeroMath.dll -Destination dist-v06\NeroMath -Force
+if (Test-Path -LiteralPath dist-v06\NeroMath\NeroMath.lib) { Remove-Item -LiteralPath dist-v06\NeroMath\NeroMath.lib }
 Copy-Item -LiteralPath assets\index.html, assets\style.css, assets\editor.bundle.js -Destination dist-v06\NeroMath\assets -Force
 Copy-Item -LiteralPath assets\mathlive -Destination dist-v06\NeroMath\assets -Recurse -Force
 Copy-Item -LiteralPath README.md, LICENSE, Install-NeroMath.ps1, CHANGELOG.md, THIRD_PARTY.md, example.nmath -Destination dist-v06\NeroMath\ -Force
