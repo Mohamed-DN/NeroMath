@@ -29,6 +29,8 @@ if (!$editbin) { throw 'editbin.exe was not found in Visual Studio Build Tools.'
 & $editbin.FullName /NOLOGO /SUBSYSTEM:WINDOWS build\NeroMath.exe
 if ($LASTEXITCODE -ne 0) { throw 'Setting GUI executable subsystem failed.' }
 
+& "$PSScriptRoot\scripts\Set-NeroMathVersionInfo.ps1" -Path 'build\NeroMath.exe'
+
 $out = 'dist-standalone\NeroMath'
 Copy-Item -LiteralPath build\NeroMath.exe -Destination $out -Force
 Copy-Item -LiteralPath "$shared\assets\style.css","$shared\assets\editor.bundle.js" -Destination "$out\assets" -Force
@@ -41,7 +43,7 @@ $anchor = '<script defer src="editor.bundle.js"></script>'
 if (!$html.Contains($anchor)) { throw 'Expected common editor script tag missing.' }
 $html = $html.Replace($anchor, '<script defer src="standalone-adapter.js"></script>' + [Environment]::NewLine + '  ' + $anchor)
 [IO.File]::WriteAllText((Join-Path $PWD "$out\assets\index.html"), $html, [Text.UTF8Encoding]::new($false))
-Copy-Item -LiteralPath "$shared\LICENSE","$shared\CHANGELOG.md","$shared\THIRD_PARTY.md","$shared\WEBVIEW2-LICENSE.txt","$shared\WEBVIEW2-NOTICE.txt","$shared\example.nmath" -Destination $out -Force
+Copy-Item -LiteralPath "$shared\LICENSE","$shared\NOTICE.md","$shared\CHANGELOG.md","$shared\THIRD_PARTY.md","$shared\WEBVIEW2-LICENSE.txt","$shared\WEBVIEW2-NOTICE.txt","$shared\example.nmath" -Destination $out -Force
 Copy-Item -LiteralPath "$shared\THIRD_PARTY" -Destination $out -Recurse -Force
 Copy-Item -LiteralPath docs\STANDALONE.md -Destination "$out\README.md" -Force
 Write-Host "Standalone portable ready: $out\NeroMath.exe"

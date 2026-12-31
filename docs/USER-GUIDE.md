@@ -2,19 +2,19 @@
 
 [Back to README](../README.md) · [Italiano](USER-GUIDE.it.md)
 
-This guide covers release 1.0.0-rc.3. The four editions share one worksheet editor. The title bar, document tools and symbol palette work in the same way; opening, saving and printing depend on the host.
+This guide covers release 1.0.0-rc.4. The four editions share one worksheet editor. The title bar, document tools and symbol palette work in the same way; opening, saving and printing depend on the host.
 
 ## Install
 
 ### Portable browser edition (Windows, macOS, Linux)
 
-1. [Download the HTML file](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-web.html) and save it to a folder on your computer.
+1. [Download the HTML file](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-web.html) and save it to a folder on your computer.
 2. Open it in Chrome or Edge, or another compatible desktop browser. You do not need an internet connection after downloading it.
 3. Keep the HTML file in a consistent location if you want to recover browser drafts later.
 
 ### Standalone (Windows x64)
 
-1. [Download the standalone ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-standalone-x64.zip) and extract it to a folder you own.
+1. [Download the standalone ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-standalone-x64.zip) and extract it to a folder you own.
 2. Keep the `assets` directory next to `NeroMath.exe`.
 3. Double-click `NeroMath.exe`. No Notepad++ installation is required.
 
@@ -22,7 +22,7 @@ The Microsoft Edge WebView2 Runtime must be installed. See [standalone details](
 
 ### Notepad++ plugin (Windows x64)
 
-1. [Download the plugin ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-x64.zip) and extract it.
+1. [Download the plugin ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-x64.zip) and extract it.
 2. Save your open files and close every Notepad++ instance.
 3. Copy the extracted **NeroMath** folder into Notepad++'s `plugins` directory. A typical installation looks like:
 
@@ -40,10 +40,10 @@ Check the target, replace the example directory with your actual Notepad++ folde
 
 ### VS Code desktop (Windows, macOS, Linux)
 
-1. [Download the VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-vscode-1.0.0-rc.3.vsix).
+1. [Download the VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-vscode-1.0.0-rc.4.vsix).
 2. In VS Code (1.90 or later per the extension manifest), open the Command Palette and select **Extensions: Install from VSIX...**. Choose the file. Alternatively, with the `code` CLI installed:
 
-       code --install-extension NeroMath-vscode-1.0.0-rc.3.vsix
+       code --install-extension NeroMath-vscode-1.0.0-rc.4.vsix
 
 3. Run **NeroMath: Open New Worksheet** from the Command Palette.
 4. To open a saved document, right-click a `.nmath` file in the Explorer and select **NeroMath: Open Worksheet**, or choose **Open** in NeroMath.
@@ -52,9 +52,9 @@ The extension is installed locally from the VSIX, not from the Marketplace. Remo
 
 ### Verify downloads
 
-Compare the SHA-256 of your downloaded file to the corresponding line in the [release checksum manifest](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-SHA256SUMS.txt). For example, from PowerShell in your download directory:
+Compare the SHA-256 of your downloaded file to the corresponding line in the [release checksum manifest](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-SHA256SUMS.txt). For example, from PowerShell in your download directory:
 
-    Get-FileHash .\NeroMath-1.0.0-rc.3-x64.zip -Algorithm SHA256
+    Get-FileHash .\NeroMath-1.0.0-rc.4-x64.zip -Algorithm SHA256
 
 The native Windows builds are unsigned; a checksum checks integrity, not publisher identity. Do not disable antivirus, SmartScreen or workplace policies to install them.
 
@@ -165,7 +165,7 @@ These are editor shortcuts; a browser or host application may intercept some com
 | --- | --- |
 | Plugin does not appear | Notepad++ x64; correct plugins folder nesting; DLL and assets together; WebView2 Runtime |
 | Panel is narrow | Resize the dock or click Expand |
-| Windows warns about the publisher | Native RC3 is unsigned; verify the checksum and source, follow local security policy |
+| Windows warns about the publisher | Native RC4 is unsigned; verify the checksum and source, follow local security policy |
 | Portable document seems lost | Check Downloads or the Save dialog destination; open the same HTML in the same browser profile for recovery |
 | PDF looks different from the sheet | Use A4 print preview, adjust long blocks and disable browser headers |
 | Formula seems stuck | Press Esc, click or use an arrow key after the formula to return to text |

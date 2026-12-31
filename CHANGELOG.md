@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.0-rc.4 (release candidate)
+
+- Explicit project creator and maintainer attribution, with GPL warranty and liability notice in every distribution.
+- Native Windows EXE and DLL now carry project author and version metadata. They remain unsigned; no SmartScreen settings are changed.
+
 ## 1.0.0-rc.3 (release candidate)
 
 - Expanded searchable palette to 222 mathematical symbols and templates, with always-visible infinity and real-number shortcuts.

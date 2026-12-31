@@ -44,3 +44,7 @@ real WebView2 renderer geometry, clean exit, and a synthetic local-origin
 fixture exercising native draft save, rejection of Notepad++-only commands,
 and ordered close/autosave. The headless browser test
 verifies the app adapter's controls and ordered draft flush.
+
+## Author and warranty
+
+Created and maintained by **Mohamed Abou El Seod**. GPL-3.0-or-later; provided as is, without warranty, with the limitations of liability in GPL sections 15–17 to the extent permitted by applicable law. See the included `NOTICE.md` (or its embedded equivalent in the portable HTML) and license.

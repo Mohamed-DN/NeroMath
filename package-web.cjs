@@ -35,7 +35,7 @@ if(!version || !/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(version) || hashes.length!==
 const output=path.resolve(process.argv[2]||path.join(root,"dist-web","NeroMath-web-"+version+".html"));
 fs.mkdirSync(path.dirname(output),{recursive:true});
 const result=html.replace("<!-- WEB_CSP -->",'<meta http-equiv="Content-Security-Policy" content="'+csp+'">');
-const notices = ["LICENSE","THIRD_PARTY.md","assets/mathlive/LICENSE.txt",...fs.readdirSync(path.join(root,"licenses")).map(name=>"licenses/"+name)]
+const notices = ["LICENSE","NOTICE.md","THIRD_PARTY.md","assets/mathlive/LICENSE.txt",...fs.readdirSync(path.join(root,"licenses")).map(name=>"licenses/"+name)]
   .map(name=>"=== "+name+" ===\n"+fs.readFileSync(path.join(root,name),"utf8")).join("\n\n");
 fs.writeFileSync(output,result+"\n<!-- Distribution licenses\n"+notices.replace(/--/g,"- -")+"\n-->\n");
 console.log(output+" ("+fs.statSync(output).size+" bytes)");

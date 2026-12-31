@@ -14,11 +14,21 @@ $portable = Join-Path $PSScriptRoot "dist-web\NeroMath-web-$label.html"
 foreach ($path in @("$plugin\NeroMath.dll","$standalone\NeroMath.exe",$extension,$portable)) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Edition not built: $path" }
 }
+foreach ($binary in @("$plugin\NeroMath.dll","$standalone\NeroMath.exe")) {
+    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($binary)
+    if ($info.CompanyName -ne 'Mohamed Abou El Seod' -or $info.ProductName -ne 'NeroMath' -or $info.ProductVersion -ne $label) {
+        throw "Missing or incorrect native version metadata: $binary"
+    }
+}
+foreach ($notice in @("$plugin\NOTICE.md","$standalone\NOTICE.md")) {
+    if (!(Test-Path -LiteralPath $notice -PathType Leaf)) { throw "Missing attribution notice: $notice" }
+}
 # Prove all three distributions contain byte-identical common editor code,
 # CSS and MathLive. HTML intentionally has host-specific resource/adapter tags.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($extension)
 try {
+    if (!$archive.GetEntry("extension/NOTICE.md")) { throw "VSIX missing attribution notice" }
     foreach ($asset in @('editor.bundle.js','style.css','mathlive/mathlive.min.js')) {
         $p = (Get-FileHash -LiteralPath (Join-Path "$plugin\assets" $asset)).Hash.ToLowerInvariant()
         $s = (Get-FileHash -LiteralPath (Join-Path "$standalone\assets" $asset)).Hash.ToLowerInvariant()
@@ -37,6 +47,7 @@ try {
 $editor=[IO.File]::ReadAllText((Join-Path "$plugin\assets" "editor.bundle.js")).Replace("`r`n","`n").Replace("`r","`n")
 $editor=[regex]::Replace($editor,'(?i)</script','<\/script')
 $html=[IO.File]::ReadAllText($portable)
+if (!$html.Contains('Project creator and maintainer: **Mohamed Abou El Seod**')) { throw "Portable HTML missing attribution notice" }
 if(!$html.Contains("<script>"+$editor+"</script>")){throw "Portable HTML diverges from common editor bundle"}
 Write-Host "Portable web embeds the verified shared editor"
 $resolved = if ([IO.Path]::IsPathRooted($OutputDirectory)) { [IO.Path]::GetFullPath($OutputDirectory) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $OutputDirectory)) }

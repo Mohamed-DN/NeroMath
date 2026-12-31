@@ -4,9 +4,9 @@
 
 Write explanations, equations and calculations on the same A4 worksheet. Insert a fraction, limit or matrix from the symbol palette, fill in its fields and carry on typing. No need to memorise LaTeX commands.
 
-[Download RC3](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.3) · [User guide](docs/USER-GUIDE.md) · [Italiano](docs/README.it.md) · [Build from source](docs/BUILD.md)
+[Download RC4](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.4) · [User guide](docs/USER-GUIDE.md) · [Italiano](docs/README.it.md) · [Build from source](docs/BUILD.md)
 
-> Current release: **1.0.0-rc.3**, a release candidate. NeroMath is free, open source and designed for offline use.
+> Current release: **1.0.0-rc.4**, a release candidate. NeroMath is free, open source and designed for offline use.
 
 ![NeroMath worksheet — earlier editor preview](docs/images/editor.png)
 
@@ -16,12 +16,12 @@ Choose the edition that fits your workflow. All four use the same editor and edi
 
 | Edition | Platform | Download |
 | --- | --- | --- |
-| Portable HTML (no installation) | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-web.html) |
-| Standalone app | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-standalone-x64.zip) |
-| Notepad++ plugin | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-x64.zip) |
-| VS Code extension | Windows, macOS, Linux desktop | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-vscode-1.0.0-rc.3.vsix) |
+| Portable HTML (no installation) | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-web.html) |
+| Standalone app | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-standalone-x64.zip) |
+| Notepad++ plugin | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-x64.zip) |
+| VS Code extension | Windows, macOS, Linux desktop | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-vscode-1.0.0-rc.4.vsix) |
 
-[SHA-256 checksums](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-SHA256SUMS.txt) · [All releases](https://github.com/Mohamed-DN/NeroMath/releases)
+[SHA-256 checksums](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-SHA256SUMS.txt) · [All releases](https://github.com/Mohamed-DN/NeroMath/releases)
 
 **Not sure which one to choose?** Start with the portable HTML. Save it locally and open it in a desktop browser. It works offline and needs no server, account or Node.js runtime.
 
@@ -81,6 +81,10 @@ Release builds are validated by the [Windows, Ubuntu and macOS CI matrix](https:
 
 Bug reports and contributions are welcome. Use [Issues](https://github.com/Mohamed-DN/NeroMath/issues) and include the edition, version, OS, steps to reproduce and a small non-sensitive sample if relevant. See [Build and test](docs/BUILD.md) before submitting code.
 
-## License
+## Author and license
 
-NeroMath is licensed under the [GNU General Public License v3.0 or later](LICENSE). Third-party components retain their own licenses; see [THIRD_PARTY.md](THIRD_PARTY.md) and [licenses/](licenses/).
+Created and maintained by **Mohamed Abou El Seod** ([Mohamed-DN](https://github.com/Mohamed-DN)).
+
+NeroMath is licensed under the [GNU General Public License v3.0 or later](LICENSE). The software is provided as is, without warranty, and subject to the limitations of liability in GPL sections 15–17 to the extent permitted by law. See [authorship and warranty](NOTICE.md).
+
+Third-party components retain their own licenses; see [THIRD_PARTY.md](THIRD_PARTY.md) and [licenses/](licenses/).

@@ -8,16 +8,16 @@ Scrivi testo normale e formule nello stesso foglio A4. Clicca o trascina i simbo
 
 ![Anteprima dell'editor](images/editor.png)
 
-## Scarica 1.0.0 RC3
+## Scarica 1.0.0 RC4
 
 | Edizione | Sistema | Download |
 | --- | --- | --- |
-| HTML portatile, senza installazione | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-web.html) |
-| Applicazione autonoma | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-standalone-x64.zip) |
-| Plugin Notepad++ | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-x64.zip) |
-| Estensione VS Code desktop | Windows, macOS, Linux | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-vscode-1.0.0-rc.3.vsix) |
+| HTML portatile, senza installazione | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-web.html) |
+| Applicazione autonoma | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-standalone-x64.zip) |
+| Plugin Notepad++ | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-x64.zip) |
+| Estensione VS Code desktop | Windows, macOS, Linux | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-vscode-1.0.0-rc.4.vsix) |
 
-[Checksum SHA-256](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-SHA256SUMS.txt) · [Release](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.3)
+[Checksum SHA-256](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-SHA256SUMS.txt) · [Release](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.4)
 
 ## Come iniziare
 
@@ -30,8 +30,10 @@ Scrivi testo normale e formule nello stesso foglio A4. Clicca o trascina i simbo
 
 ## Stato del progetto
 
-RC3 è una versione candidata alla 1.0, non la versione stabile definitiva. La CI su Windows, Ubuntu e macOS ha superato i test della release; le applicazioni native Blood sono solo Windows x64 e non sono ancora firmate. Le modalità HTML e VS Code sono multipiattaforma, senza garanzia per ogni distribuzione o browser. L'anteprima di stampa è il riferimento per le pagine A4.
+RC4 è una versione candidata alla 1.0, non la versione stabile definitiva. La CI su Windows, Ubuntu e macOS ha superato i test della release; le applicazioni native Blood sono solo Windows x64 e non sono ancora firmate. Le modalità HTML e VS Code sono multipiattaforma, senza garanzia per ogni distribuzione o browser. L'anteprima di stampa è il riferimento per le pagine A4.
 
 [Build e test](BUILD.md) · [Roadmap](PRODUCT-ROADMAP.md) · [Release gates](RELEASE-GATES.md)
 
-Licenza [GPL-3.0-or-later](../LICENSE).
+## Autore e licenza
+
+Ideatore e manutentore: **Mohamed Abou El Seod** ([Mohamed-DN](https://github.com/Mohamed-DN)). Licenza [GPL-3.0-or-later](../LICENSE). Software fornito senza garanzie, con le limitazioni di responsabilità previste dagli articoli 15–17 della GPL, nei limiti consentiti dalla legge. [Autore e avvertenze](../NOTICE.md).

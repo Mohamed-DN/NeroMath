@@ -56,3 +56,7 @@ PDF using the actual browser print implementation. It also checks for
 unexpected network/resource requests and console errors. The test uses
 the download/file-input fallback deliberately. FSA, Firefox, Safari and
 OS-specific print dialogs require separately reported verification.
+
+## Author and warranty
+
+Created and maintained by **Mohamed Abou El Seod**. GPL-3.0-or-later; provided as is, without warranty, with the limitations of liability in GPL sections 15–17 to the extent permitted by applicable law. See the included `NOTICE.md` (or its embedded equivalent in the portable HTML) and license.

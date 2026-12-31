@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) { throw 'VSIX tooling restore failed' }
 $dest = Join-Path $root 'dist-vscode'
 $stage = Join-Path $dest ('stage-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $stage | Out-Null
-Copy-Item vscode-extension/package.json,vscode-extension/extension.js,vscode-extension/host.js,vscode-extension/README.md,LICENSE,THIRD_PARTY.md -Destination $stage -Force
+Copy-Item vscode-extension/package.json,vscode-extension/extension.js,vscode-extension/host.js,vscode-extension/README.md,LICENSE,NOTICE.md,THIRD_PARTY.md -Destination $stage -Force
 $assetStage = Join-Path $stage 'assets'
 New-Item -ItemType Directory -Force $assetStage | Out-Null
 Copy-Item -LiteralPath assets/index.html,assets/style.css,assets/editor.bundle.js -Destination $assetStage -Force
