@@ -6,7 +6,7 @@ Un editor matematico visuale continuo su foglio A4 incorporato in Notepad++, con
 
 - **Host nativo in Blood (`blood/src/`)**: esportazioni ABI Notepad++, pannello agganciato, finestre di dialogo Win32, salvataggio atomico su disco e integrazione COM WebView2 senza C/C++.
 - **Foglio A4 continuo multipagina**: guide visive di cambio pagina ogni 297 mm e contatore live di pagine e formule.
-- **Autosalvataggio e ripristino**: salva automaticamente le bozze in `%LOCALAPPDATA%\NeroMath\autosave.nmath` e propone il ripristino o lo scarto alla riapertura.
+- **Autosalvataggio e ripristino**: salva automaticamente le bozze in `%LOCALAPPDATA%\NeroMath\drafts (slot per sessione; la vecchia autosave.nmath rimane recuperabile)` e propone il ripristino o lo scarto alla riapertura.
 - **Interfaccia bilingue (IT / EN)** e **tema scuro completo** (barra, tavolozza, tastiera e foglio coordinati), oltre a carta bianca e tema Notepad++.
 - **145 simboli e modelli** in 8 categorie + tastiera matematica agganciata a lato (o sopra il foglio nelle finestre strette).
 - **Scorciatoie e accessibilità**: `Ctrl+M` (formula in linea), `Ctrl+Shift+M` (formula centrata), `Ctrl+Shift+K` (tastiera), `Ctrl+S` / `Ctrl+O` / `Ctrl+P`, `Ctrl+Shift+E` (esercizio), `Esc` per tornare al testo, navigazione a frecce tra le schede (`role="tablist"`).
@@ -34,3 +34,10 @@ cmd /c qa-native.cmd
 - `qa-native.cmd` compila ed esegue `NativeQaBlood.exe` (in Blood): carica `NeroMath.dll`, verifica i 6 export Notepad++, registrazione dock, inserimento Scintilla, autosalvataggio e chiusura pulita, poi verifica la stampa PDF A4 nativa via WebView2.
 
 Licenza sorgenti NeroMath: GPL-3.0-or-later.
+
+
+## Verso 1.0
+- Il cursore attraversa le formule senza cancellarle: test reali con testo prima, fra e dopo le formule.
+- Bozze separate per sessione, selettore Bozze e limiti UTF-8 controllati.
+- Installazione portatile senza amministratore con Install-NeroMath.ps1; DLL non firmata.
+- Il pin del DLL resta necessario con Blood 0.0.28: vedi BLOOD-LIFECYCLE.md.

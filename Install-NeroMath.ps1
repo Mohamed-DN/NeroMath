@@ -23,6 +23,14 @@ if (!(Test-Path -LiteralPath (Join-Path $source 'NeroMath.dll')) -or !(Test-Path
 }
 $plugins = Join-Path $root 'plugins'
 $dest = Join-Path $plugins 'NeroMath'
+# Reject reparse points in directories we would move or populate.
+foreach ($candidate in @($plugins,$dest,(Join-Path $root 'NeroMath-backups'))) {
+    $abs = [IO.Path]::GetFullPath($candidate)
+    if (!$abs.StartsWith($root.TrimEnd('\') + '\',[StringComparison]::OrdinalIgnoreCase)) { throw "Path escaped selected Notepad++ directory: $candidate" }
+    if ((Test-Path -LiteralPath $candidate) -and ((Get-Item -LiteralPath $candidate).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Refusing reparse-point destination: $candidate"
+    }
+}
 if ($source.TrimEnd('\') -ieq $dest.TrimEnd('\')) { throw 'NeroMath is already in the selected plugin directory.' }
 # Do not terminate an editor process; protect documents that may be open.
 foreach ($running in Get-Process -Name 'notepad++' -ErrorAction SilentlyContinue) {

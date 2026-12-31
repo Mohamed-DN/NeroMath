@@ -4,7 +4,7 @@ namespace neromath.host
 
 priv const STATE_WINDOW_NAME: str = "NeroMath.HostState"
 priv const PANEL_CLASS: str = "NeroMathBloodPanel"
-priv const VERSION_STR: str = "0.6.0 (Blood)"
+priv const VERSION_STR: str = "0.7.0 (Blood)"
 
 @repr(C)
 @derive(Copy)

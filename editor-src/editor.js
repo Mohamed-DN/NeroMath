@@ -123,6 +123,7 @@ function hasContent(doc){
   return found;
 }
 
+let metricFrame=0,lastPages=0,lastPageLang="";
 function refreshPagination(){
   if(!view||!pageGuides||!pagesEl)return;
   const paper=document.querySelector(".paper");
@@ -131,6 +132,8 @@ function refreshPagination(){
   const paddingPx=36*96/25.4;
   const contentHeight=ed.scrollHeight+paddingPx;
   const pages=Math.max(1,Math.ceil((contentHeight-2)/A4_HEIGHT_PX));
+  if(pages===lastPages&&lang===lastPageLang)return;
+  lastPages=pages;lastPageLang=lang;
   paper.style.minHeight=(pages*297)+"mm";
   pagesEl.textContent=T().pages(pages);
   const guides=[];
@@ -154,6 +157,10 @@ function refreshCount(){
   refreshPagination();
 }
 
+function scheduleMetrics(){
+  if(metricFrame)return;
+  metricFrame=requestAnimationFrame(()=>{metricFrame=0;refreshCount();});
+}
 function sendHost(kind,payload){
   const message=kind+"|"+payload;
   if(new TextEncoder().encode(message).length>MAX_HOST_BYTES){
@@ -341,7 +348,7 @@ function createView(doc){
         if(autosaveEl)autosaveEl.textContent="";
         scheduleAutosave();
       }
-      refreshCount();
+      if(tr.docChanged)scheduleMetrics();
     },
     handleDrop,
     handleKeyDown:crossInlineMath,

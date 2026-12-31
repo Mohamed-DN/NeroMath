@@ -1,6 +1,13 @@
 # Changes
 
-## Unreleased
+## 0.7.0 (preview)
+
+- Batch editor counters to animation frames and rebuild A4 guides only when their number or language changes.
+
+- Replaced raw process-environment state anchor with opaque Blood state handle and hardened COM teardown. Documented reproducible upstream runtime unload defect; pin retained for safety.
+- Removed redundant initial writing hint; retained useful save/error feedback.
+- Added x64-checked portable installer with previous-version backup and no forced elevation.
+
 
 - Multiple recovery slots per native session, older drafts picker, strict filename validation and active-session protection.
 - Increased bounded host messages from 1 MiB to 16 MiB, rejecting truncation.

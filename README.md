@@ -13,7 +13,7 @@ A visual mathematics editor for Notepad++ (Windows x64), with its native plugin 
 - **Bilingual interface**: switch between Italian (`IT`) and English (`EN`) without reloading.
 - **Unified light, dark, and Notepad++ themes**, with quiet toolbar controls, SVG icons, and a calm bottom status bar.
 - **Keyboard shortcuts & accessibility**: `Ctrl+M` (inline formula), `Ctrl+Shift+M` (centered formula), `Ctrl+Shift+K` (keypad), `Ctrl+S` / `Ctrl+O` / `Ctrl+P`, `Ctrl+Shift+E` (exercise), `Esc` to return to text, ARIA `tablist` arrow-key navigation, and live status announcements.
-- **Local offline resources**: `.nmath` v2 (with v1 import), clean Markdown export, and native A4 PDF export. Zero remote network requests.
+- **Local offline resources**: `.nmath` v2 (with v1 import), clean Markdown export, and native A4 PDF export. The editor requires no remote math service; the browser QA asserts zero remote requests during the tested editing session.
 
 ![Docked keypad](docs/images/keyboard.png)
 
@@ -59,7 +59,7 @@ cmd /c qa-native.cmd
 
 For isolated or portable use, set the process-local NEROMATH_DATA_DIR to an absolute writable directory; the native QA harness does this automatically so it cannot overwrite the normal recovery slot. Separate running sessions now use distinct recovery files. Active-session drafts are excluded from automatic recovery. The host enforces a 16 MiB UTF-8 message limit; the frontend bundle is generated during the build and is no longer tracked.
 
-Preview build, not production-certified. Blood on Windows is experimental (`0.x`). Native DLL ABI, autosave, WebView2 PDF printing, and all editor QA suites were verified locally on Windows x64.
+Preview build, not production-certified. Blood on Windows is experimental (`0.x`). Native DLL ABI, separate recovery sessions, WebView2 PDF printing, and editor QA were verified locally on Windows x64. Blood 0.0.28 has a reproducible unload-time runtime crash; the DLL is deliberately pinned until process exit. See [lifecycle evidence](docs/BLOOD-LIFECYCLE.md).
 
 ## License
 
