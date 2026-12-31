@@ -26,16 +26,19 @@
           (style.getPropertyValue("--vscode-editor-foreground").trim()||"#151515"));
         return;
       }
-      if(kind==="pdf"){
+      if(kind==="pdf"||kind==="pdfpreview"){
         const print=document.getElementById("printDocument");
         if(!print)return;
         // The shared editor has already rendered sanitized, printable MathML.
-        payload="pdf|"+JSON.stringify(capture(print));
+        payload=kind+"|"+JSON.stringify(capture(print));
       }
       const id=++nextId;
-      if(["saveproject","loadproject","restore","pickdraft"].includes(kind)){
+      // The shared editor now owns open/save snapshot comparison and busy state.
+      // Only a startup load (Explorer open, sent via restore) needs this extra
+      // safeguard because that initial file selection predates the webview.
+      if(kind==="restore"){
         requests.set(id,{kind,snapshot:projectSnapshot()});
-        if(kind==="restore")queueMicrotask(()=>{const request=requests.get(id);if(request&&request.snapshot===null)request.snapshot=projectSnapshot();});
+        queueMicrotask(()=>{const request=requests.get(id);if(request&&request.snapshot===null)request.snapshot=projectSnapshot();});
       }
       api.postMessage({id,payload});
     },
@@ -67,15 +70,13 @@
     requests.delete(data.id);
     let response=data.message;
     if(response==="norestore|1")return; // Data storage is scoped to the VS Code host, not shared localStorage.
-    // The VS Code Save/Open dialog does not block the entire editor event loop.
-    // Avoid losing edits made while that asynchronous native dialog was open.
-    if(request?.snapshot!==null&&request?.snapshot!==undefined&&request.snapshot!==projectSnapshot()){
-      if(response.startsWith("load|")){
-        response="error|Modifiche durante l'apertura: salva il foglio e riprova. / Worksheet changed while opening; save and retry.";
-      }else if(response==="ok|Foglio modificabile salvato."){
-        response="ok|File salvato; le modifiche successive restano da salvare. / Earlier version saved; later edits remain unsaved.";
-      }
+    if(request?.kind==="restore"&&request.snapshot!==null&&request.snapshot!==undefined&&
+       request.snapshot!==projectSnapshot()&&response.startsWith("load|")){
+      bridge.postMessage("loadrejected|1");
+      response="error|Modifiche durante l'apertura: salva il foglio e riprova. / Worksheet changed while opening; save and retry.";
     }
+    // Never rewrite the standardized save acknowledgement: the shared editor
+    // compares its exact saved snapshot, keeps newer edits dirty and re-autosaves.
     emit(response);
   });
   document.addEventListener("DOMContentLoaded",()=>{
@@ -86,6 +87,7 @@
       const pdf=document.querySelector("#pdf .btn-label");
       if(pdf)pdf.textContent=italian?"PDF via browser":"PDF via browser";
       document.getElementById("pdf")?.setAttribute("title",italian?"Esporta HTML per stampa PDF (Ctrl+P)":"Export printable HTML (Ctrl+P)");
+      document.getElementById("pdfpreview")?.setAttribute("title",italian?"Anteprima A4 in una scheda VS Code":"A4 preview in a VS Code tab");
       const option=document.querySelector('#theme option[value="notepad"]');
       if(option)option.textContent="VS Code";
     };

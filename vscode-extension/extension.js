@@ -2,7 +2,7 @@
 
 const vscode=require("vscode");
 const {randomInt,randomUUID}=require("node:crypto");
-const {MAX_BYTES,DRAFT_NAME,decodeMessage,worksheetText,validateWorksheet,printableHtml}=require("./host");
+const {MAX_BYTES,DRAFT_NAME,decodeMessage,worksheetText,validateWorksheet,printableHtml,ProjectBinding,displayName}=require("./host");
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 let lastTextEditor;
 
@@ -61,6 +61,8 @@ class WorksheetSession {
   constructor(context,initialFile){
     this.context=context;
     this.initialFile=initialFile;
+    this.project=new ProjectBinding();
+    this.preview=null;
     this.drafts=vscode.Uri.joinPath(context.storageUri||context.globalStorageUri,"drafts");
     this.name="draft-"+Date.now()+"-"+Number(String(process.pid)+String(randomInt(100000,1000000)))+".nmath";
     this.draft=vscode.Uri.joinPath(this.drafts,this.name);
@@ -79,6 +81,7 @@ class WorksheetSession {
     this.panel=panel;
     panel.onDidDispose(()=>{
       this.disposed=true;
+      this.preview?.dispose();
       this.queue.finally(()=>this.remove(this.lock)).catch(()=>{});
     });
     panel.webview.onDidReceiveMessage(message=>{
@@ -92,6 +95,24 @@ class WorksheetSession {
   }
   reply(id,message){
     if(!this.disposed)this.panel.webview.postMessage({id,message});
+  }
+  nameProject(id){
+    this.reply(id,"projectname|"+displayName(this.project.bound?.uri.path));
+  }
+  async fileStamp(uri){
+    try{
+      const stat=await vscode.workspace.fs.stat(uri);
+      return {mtime:stat.mtime,size:stat.size};
+    }catch(error){if(error?.code==="FileNotFound")return null;throw error;}
+  }
+  async stageLoad(id,uri){
+    this.project.assertSettled();
+    const before=await this.fileStamp(uri);
+    const text=worksheetText(await readFileBounded(uri));
+    const after=await this.fileStamp(uri);
+    if(!before||!after||before.mtime!==after.mtime||before.size!==after.size)throw new Error("Worksheet changed while reading; reopen it");
+    this.project.stage(uri,after);
+    this.reply(id,"load|"+text);
   }
   async remove(uri){
     try{await vscode.workspace.fs.delete(uri,{useTrash:false});}
@@ -142,8 +163,7 @@ class WorksheetSession {
       case "restore":{
         if(this.initialFile){
           const uri=this.initialFile;this.initialFile=null;
-          const text=worksheetText(await readFileBounded(uri));
-          this.reply(id,"load|"+text);
+          await this.stageLoad(id,uri);
           return;
         }
         await this.offer(id,(await this.draftsList())[0]);return;
@@ -157,17 +177,45 @@ class WorksheetSession {
         if(chosen)await this.offer(id,chosen.item);
         return;
       }
+      case "newproject":{
+        this.project.reset();
+        this.nameProject(id);return;
+      }
       case "loadproject":{
+        this.project.assertSettled();
         const uri=await openFileDialog();
-        if(uri)this.reply(id,"load|"+worksheetText(await readFileBounded(uri)));
-        else this.reply(id,"ok|Apertura annullata / Open cancelled");
+        if(uri)await this.stageLoad(id,uri);
+        else this.reply(id,"error|Apertura annullata / Open cancelled");
         return;
       }
-      case "saveproject":{
+      case "loadaccepted":{
+        if(this.project.accept())this.nameProject(id);
+        return;
+      }
+      case "loadrejected":{
+        this.project.reject();return;
+      }
+      case "saveproject":
+      case "saveas":{
         const bytes=validateWorksheet(payload);
-        const uri=await saveDialog("worksheet.nmath",{"NeroMath worksheet":["nmath"]});
-        if(!uri){this.reply(id,"ok|Salvataggio annullato / Save cancelled");return;}
+        const binding=this.project.target(kind==="saveas");
+        let uri=binding?.uri;
+        if(!uri){
+          const current=this.project.bound?.uri;
+          uri=await (current?
+            vscode.window.showSaveDialog({defaultUri:current,filters:{"NeroMath worksheet":["nmath"]}}):
+            saveDialog("worksheet.nmath",{"NeroMath worksheet":["nmath"]}));
+          if(!uri){this.reply(id,"error|Salvataggio annullato / Save cancelled");return;}
+        }else{
+          const stamp=await this.fileStamp(uri);
+          if(!stamp||!binding.stamp||stamp.mtime!==binding.stamp.mtime||stamp.size!==binding.stamp.size){
+            const answer=await vscode.window.showWarningMessage("Worksheet changed outside NeroMath. Overwrite this file?",{modal:true},"Overwrite");
+            if(answer!=="Overwrite"){this.reply(id,"error|Salvataggio annullato / Save cancelled");return;}
+          }
+        }
         await atomicWrite(uri,bytes);
+        this.project.saved(uri,await this.fileStamp(uri));
+        this.nameProject(id);
         this.reply(id,"ok|Foglio modificabile salvato.");return;
       }
       case "save":{
@@ -191,6 +239,19 @@ class WorksheetSession {
           await vscode.window.showTextDocument(doc);
         }
         this.reply(id,"ok|Markdown inserito / Markdown inserted");return;
+      }
+      case "pdfpreview":{
+        const html=printableHtml(payload);
+        if(!this.preview){
+          const panel=vscode.window.createWebviewPanel("neromath.pdfPreview","NeroMath A4 preview",vscode.ViewColumn.Beside,{
+            enableScripts:false,localResourceRoots:[]
+          });
+          this.preview=panel;
+          panel.onDidDispose(()=>{if(this.preview===panel)this.preview=null;});
+        }
+        this.preview.webview.html=html;
+        this.preview.reveal(vscode.ViewColumn.Beside);
+        this.reply(id,"ok|Anteprima A4 aperta. Per PDF usa il pulsante via browser. / A4 preview opened. To save PDF use PDF via browser.");return;
       }
       case "pdf":{
         const html=printableHtml(payload);
