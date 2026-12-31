@@ -1,0 +1,49 @@
+name: Publish verified NeroMath RC3
+on:
+  push:
+    branches: ['release/1.0.0-rc.3']
+    paths: ['.github/workflows/publish-rc3.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'Mohamed-DN/NeroMath' && github.ref == 'refs/heads/release/1.0.0-rc.3'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 5
+    steps:
+      - name: Verify the exact successful build and publish its artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=Mohamed-DN/NeroMath
+          run=52998705526
+          sha=4f8b1bae7cebef9888a06cbb0e2f2d159e136d63
+          tag=v1.0.0-rc.3
+          artifact=18344690320
+          metadata="$(gh api "repos/$repo/actions/runs/$run" --jq '[.head_sha,.head_branch,.conclusion] | join(" ")')"
+          test "$metadata" = "$sha main success"
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          metadata="$(gh api "repos/$repo/actions/artifacts/$artifact" --jq '[.workflow_run.id,.workflow_run.head_sha,.name,.expired,.digest] | map(tostring) | join(" ")')"
+          test "$metadata" = "$run $sha NeroMath-all-editions false sha256:89d6ebddbe2b6709d65b99d0fddc371e5811c74603c97a8af39749b357da80f0"
+          gh api "repos/$repo/actions/artifacts/$artifact/zip" > verified-artifact.zip
+          echo "89d6ebddbe2b6709d65b99d0fddc371e5811c74603c97a8af39749b357da80f0  verified-artifact.zip" | sha256sum --check
+          mkdir artifact
+          unzip -q verified-artifact.zip -d artifact
+          cd artifact
+          sha256sum --check NeroMath-1.0.0-rc.3-SHA256SUMS.txt
+          gh release create "$tag" \
+            NeroMath-1.0.0-rc.3-x64.zip \
+            NeroMath-1.0.0-rc.3-standalone-x64.zip \
+            NeroMath-vscode-1.0.0-rc.3.vsix \
+            NeroMath-1.0.0-rc.3-web.html \
+            NeroMath-1.0.0-rc.3-SHA256SUMS.txt \
+            --repo "$repo" --target "$sha" --prerelease --title "NeroMath 1.0.0 RC3 - compact math and writing tools" \
+            --notes "222 mathematical symbols and templates, infinity shortcuts, compact inline formulas, one-click worksheet tidying, browser spelling and optional offline Italian accent correction. Four editions, Windows/macOS/Ubuntu CI passed. Native Blood applications are Windows x64 only and unsigned; HTML and VS Code are cross-platform. This is a release candidate, not stable 1.0. See the Italian and English user guides in the repository."
+          gh release view "$tag" --repo "$repo" --json url,isPrerelease,tagName,assets
