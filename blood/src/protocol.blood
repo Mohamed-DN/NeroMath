@@ -5,8 +5,8 @@ namespace neromath.protocol
 /// The only origin the embedded editor may navigate to or post messages from.
 pub const ORIGIN: str = "https://neromath.local/"
 
-/// Largest message or project file accepted from the editor or disk (1 MiB).
-pub const MAX_MESSAGE_BYTES: u64 = 1_048_576
+/// Largest message or project file accepted from the editor or disk (16 MiB).
+pub const MAX_MESSAGE_BYTES: u64 = 16_777_216
 
 /// A request posted by the editor page as `kind|payload`.
 @derive(Eq, Show)
@@ -29,6 +29,8 @@ pub enum Request {
     Restore
     /// Remove the autosave snapshot after an explicit save or discard.
     ClearAutosave
+    PickDraft
+    DiscardDraft(str)
     /// Insert text into the active Scintilla document.
     Insert(str)
 }
@@ -63,6 +65,8 @@ pub fn parse(msg: str) -> Result<Request, Refusal> {
         "autosave" => .Ok(.Autosave(text)),
         "restore" => .Ok(.Restore),
         "clearautosave" => .Ok(.ClearAutosave),
+        "pickdraft" => .Ok(.PickDraft),
+        "discarddraft" => .Ok(.DiscardDraft(text)),
         "sheet" => .Ok(.Insert("\r\n$text\r\n")),
         "block" => .Ok(.Insert("\r\n$$$$\r\n$text\r\n$$$$\r\n")),
         "inline" => .Ok(.Insert("$$$text$$")),

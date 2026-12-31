@@ -15,7 +15,7 @@ Package {
             "GetAncestor", "GetWindowRect", "EnumChildWindows", "GetClassNameW", "IsWindowVisible",
             "LoadCursorW", "GetMessageW", "TranslateMessage", "DispatchMessageW",
             "PostQuitMessage", "SetTimer", "KillTimer",
-            "GetProcessHeap", "HeapAlloc", "HeapFree", "GetCurrentProcessId",
+            "GetProcessHeap", "HeapAlloc", "HeapFree", "GetCurrentProcessId", "GetSystemTimeAsFileTime", "FindFirstFileW", "FindNextFileW", "FindClose", "OpenProcess", "GetExitCodeProcess", "GetLastError",
             "SetEnvironmentVariableW", "GetEnvironmentVariableW", "GetModuleHandleExW",
             "GetModuleHandleW", "GetModuleFileNameW", "GetFullPathNameW",
             "LoadLibraryW", "GetProcAddress", "FreeLibrary",

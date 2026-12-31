@@ -219,12 +219,19 @@ priv fn report_theme(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, nero
 
 // ── File dialogs & file I/O ─────────────────────────────────────────────────────────────────
 
-priv fn choose_file(
+priv fn choose_file(owner: u64, default_name: str, filter: [(str, str)], ext: str, save_mode: bool)
+    -> Option<str> needs { std.Unsafe, neromath.win32.Win32 }
+{
+    choose_file_in(owner, default_name, filter, ext, save_mode, "")
+}
+
+priv fn choose_file_in(
     owner: u64,
     default_name: str,
     filter: [(str, str)],
     ext: str,
     save_mode: bool,
+    initial_dir: str,
 ) -> Option<str> needs { std.Unsafe, neromath.win32.Win32 } {
     let file_buf_ptr = neromath.win32.heap_zalloc(520 * 2)
     if file_buf_ptr == 0 { return .None }
@@ -245,6 +252,7 @@ priv fn choose_file(
         }
     }
     let ext_ptr = if ext.is_empty() { 0 } else { heap_alloc_wide(ext) }
+    let initial_ptr = if initial_dir.is_empty() { 0 } else { heap_alloc_wide(initial_dir) }
 
     let flags = if save_mode {
         neromath.win32.OFN_OVERWRITEPROMPT | neromath.win32.OFN_NOCHANGEDIR | neromath.win32.OFN_PATHMUSTEXIST
@@ -266,7 +274,7 @@ priv fn choose_file(
         lpstr_file_title: 0,
         n_max_file_title: 0,
         pad2: 0,
-        lpstr_initial_dir: 0,
+        lpstr_initial_dir: initial_ptr,
         lpstr_title: 0,
         flags,
         n_file_offset: 0,
@@ -293,6 +301,7 @@ priv fn choose_file(
     neromath.win32.heap_dealloc(file_buf_ptr)
     neromath.win32.heap_dealloc(filter_ptr)
     neromath.win32.heap_dealloc(ext_ptr)
+    neromath.win32.heap_dealloc(initial_ptr)
     chosen
 }
 
@@ -369,13 +378,46 @@ priv fn restore_autosave(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, 
         reply_web(st_ptr, "norestore|1")
         return
     }
-    if neromath.win32.read_utf8_file(path, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(content) {
+    let dir = neromath.win32.parent_dir(path)
+    if neromath.win32.latest_draft(dir, false) is .Some(name) {
+        let candidate = neromath.win32.join_path(dir, name)
+        if neromath.win32.read_utf8_file(candidate, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(content) {
+            reply_web(st_ptr, "restore|$name|$content")
+            return
+        }
+    }
+    // Read legacy 0.6.0's single recovery slot without removing it.
+    let legacy = neromath.win32.join_path(neromath.win32.parent_dir(dir), "autosave.nmath")
+    if neromath.win32.read_utf8_file(legacy, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(content) {
+        reply_web(st_ptr, "restore|$content")
+        return
+    }
+    reply_web(st_ptr, "norestore|1")
+}
+
+priv fn pick_draft(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let path = autosave_path(st_ptr)
+    if path.is_empty() { return }
+    let dir = neromath.win32.parent_dir(path)
+    let st = read_state(st_ptr)
+    let .Some(chosen) = choose_file_in(st.npp.npp_handle, "", [("NeroMath (*.nmath)", "*.nmath")], "nmath", false, dir) else { return }
+    if neromath.win32.read_utf8_file(chosen, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(content) {
+        // A manually selected draft is opened as a copy; do not delete the source.
         reply_web(st_ptr, "restore|$content")
     } else {
-        reply_web(st_ptr, "norestore|1")
+        reply_web(st_ptr, "error|File non valido, non UTF-8 o troppo grande.")
     }
 }
 
+priv fn discard_draft(st_ptr: u64, name: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+    let path = autosave_path(st_ptr)
+    if path.is_empty() { return }
+    let .Some(pid) = neromath.win32.draft_pid(name) else { return }
+    // Never remove another running process's current recovery file.
+    if neromath.win32.draft_process_active(pid) { return }
+    let candidate = neromath.win32.join_path(neromath.win32.parent_dir(path), name)
+    let _ = neromath.win32.Win32.delete_file_w(neromath.win32.to_wide_nul(candidate))
+}
 priv fn clear_autosave_file(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32 } {
     let path = autosave_path(st_ptr)
     if !path.is_empty() {
@@ -578,6 +620,8 @@ priv fn handle_web_message(st_ptr: u64, msg: str)
         .Ok(.Autosave(text)) => write_autosave(st_ptr, text),
         .Ok(.Restore) => restore_autosave(st_ptr),
         .Ok(.ClearAutosave) => clear_autosave_file(st_ptr),
+        .Ok(.PickDraft) => pick_draft(st_ptr),
+        .Ok(.DiscardDraft(name)) => discard_draft(st_ptr, name),
         .Ok(.Insert(text)) => insert_into_scintilla(st_ptr, text),
     }
 }
@@ -647,13 +691,16 @@ pub fn on_web_message(this: u64, _sender: u64, args: u64) -> i32 {
         if allowed {
             let hr_txt = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(args, 5), args, mut txt_ptr)
             if neromath.com.succeeded(hr_txt) && txt_ptr != 0 {
-                let text = neromath.win32.read_wide_ptr(txt_ptr, neromath.protocol.MAX_MESSAGE_BYTES)
-                let copy_ptr = neromath.win32.heap_alloc_utf8(text)
-                if copy_ptr != 0 {
-                    if neromath.win32.Win32.post_message_w(st.panel, neromath.win32.WM_APP_MSG, 0, copy_ptr.to_i64()) == 0 {
-                        neromath.win32.heap_dealloc(copy_ptr)
-                    }
-                }
+                if neromath.win32.read_wide_bounded(txt_ptr, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(text) {
+                    if text.len() <= neromath.protocol.MAX_MESSAGE_BYTES {
+                        let copy_ptr = neromath.win32.heap_alloc_utf8(text)
+                        if copy_ptr != 0 {
+                            if neromath.win32.Win32.post_message_w(st.panel, neromath.win32.WM_APP_MSG, 0, copy_ptr.to_i64()) == 0 {
+                                neromath.win32.heap_dealloc(copy_ptr)
+                            }
+                        }
+                    } else { reply_web(st_ptr, "error|Messaggio troppo grande.") }
+                } else { reply_web(st_ptr, "error|Messaggio troppo grande.") }
             }
         }
         if src_ptr != 0 { neromath.win32.Win32.co_task_mem_free(src_ptr) }
@@ -820,7 +867,9 @@ priv fn open_browser(st_ptr: u64)
         neromath.win32.join_path(local_dir, "NeroMath")
     }
     let cache = neromath.win32.join_path(app_dir, "WebView2")
-    let autosave = neromath.win32.join_path(app_dir, "autosave.nmath")
+    let draft_dir = neromath.win32.join_path(app_dir, "drafts")
+    neromath.win32.ensure_dir(draft_dir)
+    let autosave = neromath.win32.join_path(draft_dir, neromath.win32.new_draft_name())
     neromath.win32.ensure_dir(cache)
 
     if !neromath.win32.path_exists(neromath.win32.join_path(assets, "index.html")) {

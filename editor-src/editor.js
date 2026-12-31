@@ -23,7 +23,7 @@ const i18n={
     mathinline:"Formula in linea",mathblock:"Formula centrata",keyboard:"Tastiera",
     keyheadTitle:"Tastiera matematica",closekeys:"Chiudi tastiera",
     keyhintParts:["Seleziona una formula o inserisci un simbolo. ",["Ctrl+M"]," formula · ",["Ctrl+Shift+M"]," centrata · ",["Esc"]," esci."],
-    ready:"Scrivi nel foglio o trascina un elemento nel punto desiderato.",
+    ready:"",
     recoveryText:"Trovata una bozza salvata automaticamente.",
     recoveryRestore:"Ripristina",recoveryDiscard:"Scarta",
     draftSaved:"Bozza salvata",draftRestored:"Bozza ripristinata.",draftDiscarded:"Bozza eliminata.",
@@ -52,7 +52,7 @@ const i18n={
     mathinline:"Inline formula",mathblock:"Centered formula",keyboard:"Keypad",
     keyheadTitle:"Math keypad",closekeys:"Close keypad",
     keyhintParts:["Select a formula or insert a symbol. ",["Ctrl+M"]," inline · ",["Ctrl+Shift+M"]," block · ",["Esc"]," exit."],
-    ready:"Type on the sheet or drag an element into position.",
+    ready:"",
     recoveryText:"An autosaved draft was found.",
     recoveryRestore:"Restore",recoveryDiscard:"Discard",
     draftSaved:"Draft saved",draftRestored:"Draft restored.",draftDiscarded:"Draft discarded.",
@@ -88,7 +88,7 @@ const i18n={
 };
 
 const STORAGE_DRAFT="neromath.autosave.v2",STORAGE_LANG="neromath.lang",STORAGE_THEME="neromath.theme",STORAGE_ZOOM="neromath.zoom";
-const A4_HEIGHT_PX=297*96/25.4, MAX_HOST_BYTES=1048576;
+const A4_HEIGHT_PX=297*96/25.4, MAX_HOST_BYTES=16777216;
 
 const mathSpec=inline=>({
   inline,group:inline?"inline":"block",atom:true,selectable:true,draggable:true,
@@ -100,7 +100,7 @@ let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","bloc
 let marks=basic.spec.marks.remove("link").append({underline:{parseDOM:[{tag:"u"}],toDOM(){return ["u",0];}}});
 const schema=new Schema({nodes,marks});
 
-let view,activeMath=null,dirty=false,seq=0,category="Base",activeKeyGroup="123",lang="it",autosaveTimer=null,pendingDraft=null;
+let view,activeMath=null,dirty=false,seq=0,category="Base",activeKeyGroup="123",lang="it",autosaveTimer=null,pendingDraft=null,pendingDraftName="",recoveredDraftName="";
 const feedback=document.getElementById("feedback"),counter=document.getElementById("count"),pagesEl=document.getElementById("pages"),autosaveEl=document.getElementById("autosave-state"),pageGuides=document.getElementById("page-guides");
 const recoveryBanner=document.getElementById("recovery-banner"),recoveryText=document.getElementById("recovery-text");
 const T=()=>i18n[lang]||i18n.it;
@@ -157,7 +157,7 @@ function refreshCount(){
 function sendHost(kind,payload){
   const message=kind+"|"+payload;
   if(new TextEncoder().encode(message).length>MAX_HOST_BYTES){
-    report(lang==="it"?"Documento troppo grande per il salvataggio (limite 1 MiB).":"Document exceeds the 1 MiB save limit.","error");
+    report(lang==="it"?"Documento troppo grande per il salvataggio (limite 16 MiB).":"Document exceeds the 16 MiB save limit.","error");
     return false;
   }
   window.chrome.webview.postMessage(message);
@@ -173,7 +173,7 @@ function runAutosave(){
   if(!view||!dirty||pendingDraft)return;
   if(!hasContent(view.state.doc)){clearDraft();return;}
   const payload=JSON.stringify(project());
-  if(new TextEncoder().encode(payload).length>MAX_HOST_BYTES){report(lang==="it"?"Bozza troppo grande (limite 1 MiB).":"Draft too large for autosave.","error");return;}
+  if(new TextEncoder().encode(payload).length>MAX_HOST_BYTES){report(lang==="it"?"Bozza troppo grande (limite 16 MiB).":"Draft too large for autosave.","error");return;}
   storageSet(STORAGE_DRAFT,payload);
   if(window.chrome?.webview){
     sendHost("autosave",payload);
@@ -184,14 +184,14 @@ function runAutosave(){
 
 function clearDraft(){
   if(autosaveTimer){clearTimeout(autosaveTimer);autosaveTimer=null;}
-  pendingDraft=null;
+  pendingDraft=null;pendingDraftName="";
   storageDel(STORAGE_DRAFT);
   if(recoveryBanner)recoveryBanner.hidden=true;
   if(autosaveEl)autosaveEl.textContent="";
   if(window.chrome?.webview)window.chrome.webview.postMessage("clearautosave|1");
 }
 
-function offerRecovery(raw){
+function offerRecovery(raw,name=""){
   if(!raw||typeof raw!=="string")return;
   try{
     const parsed=JSON.parse(raw.replace(/^\uFEFF/,""));
@@ -199,7 +199,7 @@ function offerRecovery(raw){
     const doc=schema.nodeFromJSON(parsed.doc);
     doc.check();
     if(!hasContent(doc))return;
-    pendingDraft=raw;
+    pendingDraft=raw;pendingDraftName=name;
     if(recoveryText)recoveryText.textContent=T().recoveryText;
     if(recoveryBanner)recoveryBanner.hidden=false;
   }catch{}
@@ -429,7 +429,7 @@ function importProject(raw,silent=false){
     }else throw new Error(T().invalidFmt);
     let count=0;
     doc.descendants(n=>{count++;if(n.type.name.startsWith("math_")&&(typeof n.attrs.id!=="string"||!n.attrs.id||typeof n.attrs.latex!=="string"||n.attrs.latex.length>16000))throw new Error(T().invalidFormula);});
-    if(count>10000)throw new Error(T().tooLarge);
+    if(count>50000)throw new Error(T().tooLarge);
     createView(doc);
     // Deduplicate any repeated math IDs inside imported JSON
     const seen=new Set();let fixTr=null;
@@ -463,7 +463,7 @@ function native(kind){
   try{
     if(!window.chrome?.webview){report(T().needNpp,"error");return;}
     if(kind==="expand"){window.chrome.webview.postMessage("expand|1");return;}
-    if(kind==="loadproject"){if((dirty||pendingDraft)&&!confirm(T().confirmOpen))return;window.chrome.webview.postMessage("loadproject|1");return;}
+    if(kind==="loadproject"||kind==="pickdraft"){if((dirty||pendingDraft)&&!confirm(T().confirmOpen))return;window.chrome.webview.postMessage(kind+"|1");return;}
     if(kind==="saveproject"){if(pendingDraft&&!confirm(T().confirmOpen))return;sendHost("saveproject",JSON.stringify(project()));return;}
     const text=markdown();
     if(!text.trim()){report(T().emptySheet,"error");return;}
@@ -528,7 +528,7 @@ customElements.whenDefined("math-field").then(()=>{
       bullets:t.bullets,numbers:t.numbers,title:t.title,exercise:t.exercise,line:t.line,paragraph:t.paragraph,
       mathinline:t.mathinline,mathblock:t.mathblock,keyboard:t.keyboard,
       "keyhead-title":t.keyheadTitle,
-      "recovery-text":t.recoveryText,"recovery-restore":t.recoveryRestore,"recovery-discard":t.recoveryDiscard
+      "recovery-text":t.recoveryText,"recovery-restore":t.recoveryRestore,"recovery-discard":t.recoveryDiscard,"pickdraft":lang==="it"?"Bozze":"Drafts"
     };
     for(const [id,val] of Object.entries(textMap)){
       const el=document.getElementById(id);
@@ -607,7 +607,7 @@ customElements.whenDefined("math-field").then(()=>{
 
   keyToggle.addEventListener("click",()=>showKeys(keyPanel.hidden));
   document.getElementById("closekeys").addEventListener("click",()=>showKeys(false));
-  for(const id of ["saveproject","loadproject","save","pdf","sheet","expand"])document.getElementById(id).addEventListener("click",()=>native(id));
+  for(const id of ["saveproject","loadproject","pickdraft","save","pdf","sheet","expand"])document.getElementById(id).addEventListener("click",()=>native(id));
   document.getElementById("theme").addEventListener("change",e=>{
     storageSet(STORAGE_THEME,e.target.value);
     setTheme(e.target.value);
@@ -625,13 +625,14 @@ customElements.whenDefined("math-field").then(()=>{
     if(dirty&&!confirm(T().confirmOpen))return;
     const raw=pendingDraft;
     if(!importProject(raw,true))return;
-    pendingDraft=null;
+    recoveredDraftName=pendingDraftName;pendingDraftName="";pendingDraft=null;
     if(recoveryBanner)recoveryBanner.hidden=true;
     dirty=true;
     scheduleAutosave();
     report(T().draftRestored,"success");
   });
   document.getElementById("recovery-discard")?.addEventListener("click",()=>{
+    if(pendingDraftName&&window.chrome?.webview)sendHost("discarddraft",pendingDraftName);
     clearDraft();
     if(dirty)scheduleAutosave();
     report(T().draftDiscarded);
@@ -658,8 +659,8 @@ customElements.whenDefined("math-field").then(()=>{
   if(window.chrome?.webview){
     window.chrome.webview.addEventListener("message",e=>{
       const text=String(e.data),i=text.indexOf("|"),state=text.slice(0,i),msg=text.slice(i+1);
-      if(state==="load"){if(importProject(msg))clearDraft();return;}
-      if(state==="restore"){offerRecovery(msg);return;}
+      if(state==="load"){if(importProject(msg)){recoveredDraftName="";clearDraft();}return;}
+      if(state==="restore"){const sep=msg.indexOf("|");const name=sep>0?msg.slice(0,sep):"";if(/^draft-[0-9]+-[0-9]+\.nmath$/.test(name))offerRecovery(msg.slice(sep+1),name);else offerRecovery(msg);return;}
       if(state==="norestore"){
         const local=storageGet(STORAGE_DRAFT);
         if(local)offerRecovery(local);
@@ -667,7 +668,7 @@ customElements.whenDefined("math-field").then(()=>{
       }
       if(state==="autosaved"){if(autosaveEl)autosaveEl.textContent=T().draftSaved;return;}
       if(state==="theme"){const [bg,fg]=msg.split("|");if(document.getElementById("theme").value==="notepad")setTheme("notepad",bg,fg);return;}
-      if(state==="ok"&&msg==="Foglio modificabile salvato."){dirty=false;clearDraft();}
+      if(state==="ok"&&msg==="Foglio modificabile salvato."){dirty=false;if(recoveredDraftName){sendHost("discarddraft",recoveredDraftName);recoveredDraftName="";}clearDraft();}
       const localized=(T().hostMap&&T().hostMap[msg])||msg;
       report(localized,state==="ok"?"success":"error");
     });

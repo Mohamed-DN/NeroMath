@@ -48,7 +48,7 @@ try {
 
 Copy-Item -LiteralPath assets\index.html, assets\style.css, assets\editor.bundle.js -Destination dist-v06\NeroMath\assets -Force
 Copy-Item -LiteralPath assets\mathlive -Destination dist-v06\NeroMath\assets -Recurse -Force
-Copy-Item -LiteralPath README.md, LICENSE -Destination dist-v06\NeroMath\ -Force
+Copy-Item -LiteralPath README.md, LICENSE, Install-NeroMath.ps1, CHANGELOG.md, THIRD_PARTY.md, example.nmath -Destination dist-v06\NeroMath\ -Force
 Copy-Item -LiteralPath vendor\webview2\LICENSE.txt -Destination dist-v06\NeroMath\WEBVIEW2-LICENSE.txt -Force
 Copy-Item -LiteralPath vendor\webview2\NOTICE.txt -Destination dist-v06\NeroMath\WEBVIEW2-NOTICE.txt -Force
 

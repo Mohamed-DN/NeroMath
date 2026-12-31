@@ -8,7 +8,7 @@ A visual mathematics editor for Notepad++ (Windows x64), with its native plugin 
 
 - **Native Blood host (`NeroMath.dll`)**: Notepad++ plugin ABI, docking panel, Win32 file dialogs, atomic saves, and WebView2 COM integration written in Blood (`blood/src/`) with zero C shims.
 - **Continuous A4 worksheet** with on-screen multipage A4 break guides and live page/formula counters.
-- **Autosave & recovery**: edits are saved atomically to `%LOCALAPPDATA%\NeroMath\autosave.nmath` and offered for one-click restore on reopen.
+- **Autosave & recovery**: per-session drafts are saved atomically in `%LOCALAPPDATA%\NeroMath\drafts`. Recover the newest inactive session automatically or browse older drafts with the Drafts button. Legacy single-slot files are still readable.
 - **145 mathematical symbols and templates** in eight categories, plus a docked mathematical keypad that stacks above the paper on narrow windows.
 - **Bilingual interface**: switch between Italian (`IT`) and English (`EN`) without reloading.
 - **Unified light, dark, and Notepad++ themes**, with quiet toolbar controls, SVG icons, and a calm bottom status bar.
@@ -25,6 +25,14 @@ A visual mathematics editor for Notepad++ (Windows x64), with its native plugin 
 2. Save your documents and close Notepad++.
 3. Copy the `NeroMath` folder into the Notepad++ plugins directory (typically `C:\Program Files\Notepad++\plugins`). Keep `NeroMath.dll` and the `assets` folder together.
 4. Open Notepad++ and choose **Plugins > NeroMath > Apri editor matematico** (`Ctrl+Alt+M`).
+
+**Portable / no administrator:** extract the official x64 Notepad++ portable ZIP to a directory you own, then run the release's Install-NeroMath.ps1 from its extracted NeroMath folder:
+
+    .\Install-NeroMath.ps1 -NotepadPlusPlusDirectory "$HOME\Apps\Notepad++"
+
+The installer validates the target architecture, refuses a running editor, stages the copy and preserves the previous plugin. It does not elevate privileges, disable security settings or install into an unrelated directory. Use -WhatIf to preview. A Program Files installation may require administrator approval.
+
+The DLL is currently unsigned: Windows may warn about an unknown publisher. Verify the SHA-256 from the release, inspect the source or build locally; do not disable SmartScreen, organization policy or antivirus. Authenticode signing requires an appropriate signing certificate and is not included yet.
 
 Requires 64-bit Notepad++ and the Microsoft Edge WebView2 Runtime. Automatic dock expansion is guarded for Notepad++ 8.8.5; on other releases resize the docked panel manually.
 
@@ -49,7 +57,7 @@ cmd /c qa-native.cmd
 
 ## Status
 
-For isolated or portable use, set the process-local NEROMATH_DATA_DIR to an absolute writable directory; the native QA harness does this automatically so it cannot overwrite the normal recovery slot. The default autosave is a single shared slot; avoid simultaneous edits in separate Notepad++ instances unless isolated.
+For isolated or portable use, set the process-local NEROMATH_DATA_DIR to an absolute writable directory; the native QA harness does this automatically so it cannot overwrite the normal recovery slot. Separate running sessions now use distinct recovery files. Active-session drafts are excluded from automatic recovery. The host enforces a 16 MiB UTF-8 message limit; the frontend bundle is generated during the build and is no longer tracked.
 
 Preview build, not production-certified. Blood on Windows is experimental (`0.x`). Native DLL ABI, autosave, WebView2 PDF printing, and all editor QA suites were verified locally on Windows x64.
 

@@ -23,7 +23,9 @@ jobs:
       - name: Install pinned QA dependencies
         run: npm ci --prefix qa --ignore-scripts --no-audit --no-fund
       - name: Test editor in Edge
-        run: node qa/word-smoke.cjs
+        run: |
+          node qa/word-smoke.cjs
+          node qa/continuous-writing.cjs
       - name: Run native Blood DLL and PDF QA
         shell: cmd
         run: qa-native.cmd

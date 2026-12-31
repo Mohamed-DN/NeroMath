@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Multiple recovery slots per native session, older drafts picker, strict filename validation and active-session protection.
+- Increased bounded host messages from 1 MiB to 16 MiB, rejecting truncation.
+- Natural left/right and caret navigation around formulas; modular editor sources; generated bundle built on demand.
+
 ## 0.6.0
 
 - Hardened draft recovery: invalid imports preserve the previous draft, pending recovery is not overwritten by autosave, and the 1 MiB host limit is measured in UTF-8 bytes.

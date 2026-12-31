@@ -645,12 +645,34 @@ priv fn run_dll_qa(dll_arg: str) -> u8
         0,
         auto_payload.to_i64(),
     )
-    let auto_file = neromath.win32.join_path(qa_data, "autosave.nmath")
+    let draft_dir = neromath.win32.join_path(qa_data, "drafts")
+    let .Some(draft_name) = neromath.win32.latest_draft(draft_dir, true) else {
+        std.sys.Stdio.write_out("ERROR: no isolated recovery session found\n")?
+        return 1
+    }
+    let auto_file = neromath.win32.join_path(draft_dir, draft_name)
+    // An independent synthetic session must survive clearing our own slot.
+    let prior = neromath.win32.join_path(draft_dir, "draft-1-4294967294.nmath")
+    if !neromath.win32.write_utf8_atomic(prior, "{\"version\":2,\"prior\":true}") { return 1 }
     let auto_text = neromath.win32.read_utf8_file(auto_file, 4096) ?? ""
     if auto_text != "{\"version\":2,\"qa\":true}" {
         std.sys.Stdio.write_out("ERROR: autosave file mismatch: '$auto_text'\n")?
         return 1
     }
+    if (neromath.win32.latest_draft(draft_dir, false) ?? "") != "draft-1-4294967294.nmath" {
+        std.sys.Stdio.write_out("ERROR: active draft leaked into recovery list\n")?
+        return 1
+    }
+    // A real payload above the old 1 MiB cap must survive the native file path.
+    let large_text = std.text.from_utf8_lossy(Vec.filled(1100000, 120u8))
+    let large_json = "{\"version\":2,\"payload\":\"$large_text\"}"
+    let large_payload = neromath.win32.heap_alloc_utf8("autosave|$large_json")
+    let _ = neromath.win32.Win32.send_message_w(after_open.panel_hwnd, neromath.win32.WM_APP_MSG, 0, large_payload.to_i64())
+    if (neromath.win32.read_utf8_file(auto_file, neromath.protocol.MAX_MESSAGE_BYTES) ?? "") != large_json {
+        std.sys.Stdio.write_out("ERROR: large autosave did not round-trip\n")?
+        return 1
+    }
+    std.sys.Stdio.write_out("Native recovery isolation and >1 MiB draft round-trip: OK\n")?
     let clr_payload = neromath.win32.heap_alloc_utf8("clearautosave|1")
     let _ = neromath.win32.Win32.send_message_w(
         after_open.panel_hwnd,
@@ -662,6 +684,12 @@ priv fn run_dll_qa(dll_arg: str) -> u8
         std.sys.Stdio.write_out("ERROR: clearautosave did not remove autosave.nmath\n")?
         return 1
     }
+
+    if (neromath.win32.read_utf8_file(prior, 4096) ?? "") != "{\"version\":2,\"prior\":true}" {
+        std.sys.Stdio.write_out("ERROR: clearing current slot damaged a separate draft\n")?
+        return 1
+    }
+    let _ = neromath.win32.Win32.delete_file_w(neromath.win32.to_wide_nul(prior))
 
     // Exercise clean shutdown via beNotified(NPPN_SHUTDOWN)
     DllCall.call_be_notified(fp_notify, neromath.win32.SciNotifyHeader {

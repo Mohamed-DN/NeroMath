@@ -9,6 +9,7 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://127.0
  await page.addInitScript(()=>{window.__messages=[];const listeners=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:s=>window.__messages.push(s),addEventListener:(name,fn)=>listeners.push(fn)};window.__nativeReply=s=>listeners.forEach(fn=>fn({data:s}));});
  await page.goto("http://127.0.0.1:"+server.address().port+"/index.html");await page.waitForSelector(".ProseMirror");
  assert.equal(await page.locator("#tabs button").count(),8);
+ assert.equal((await page.locator("#feedback").textContent()).trim(),"","blank worksheet should not show helper text");
  await page.locator(".ProseMirror").click({position:{x:10,y:15}});await page.keyboard.type("Il risultato è ");
  await page.getByRole("button",{name:"Frazione",exact:true}).click();
  await page.locator(".math-node math-field").waitFor();
@@ -72,6 +73,17 @@ console.log("DRAG FORMULA AT EXACT TEXT CARET: OK");
  await page.locator("#recovery-discard").click();
  assert.ok((await page.evaluate(()=>window.__messages.includes("clearautosave|1"))),"discard must clear autosave");
  console.log("AUTOSAVE & RECOVERY: OK");
+ // Recovery metadata may reference a specific prior session; discard that slot only.
+ await page.evaluate(d=>window.__nativeReply("restore|draft-1-42.nmath|"+d),savedDraft);
+ await page.locator("#recovery-discard").click();
+ assert.ok(await page.evaluate(()=>window.__messages.includes("discarddraft|draft-1-42.nmath")));
+ await page.locator("#pickdraft").click();
+ // Dirty sheet confirmation is intentionally dismissed by default in Playwright;
+ // use a clean document and exercise the native picker request instead.
+ await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph"}]}})));
+ await page.locator("#pickdraft").click();
+ assert.ok(await page.evaluate(()=>window.__messages.includes("pickdraft|1")));
+ console.log("MULTI-DRAFT PICKER AND TARGETED DISCARD: OK");
  // A malformed file must not delete the live worksheet or its recovery copy.
  await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Keep this draft"}]}]}})));
  await page.locator(".ProseMirror").click();await page.keyboard.press("End");await page.keyboard.type("!");

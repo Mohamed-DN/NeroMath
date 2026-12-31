@@ -91,6 +91,18 @@ const server = http.createServer((req, res) => {
     // into the old equation editor or replace the moved equation.
     await page.keyboard.type(" post-drop");
     assert.deepEqual(await shape(),["Before LEFT  CROSS + pasted RIGHT between ","y+2"," DONE after. tail","x+1"," post-drop"]);
+    // Selecting an equation explicitly with Shift+Arrow and copying it preserves
+    // both the original and a pasted editable copy with a distinct ID.
+    await a.click();await a.evaluate(el=>{el.position=0;});
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Control+c");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Control+v");
+    const formulas=await page.evaluate(()=>window.NeroMathQA.project().doc.content[0].content.filter(n=>n.type==="math_inline").map(n=>n.attrs));
+    assert.equal(formulas.length,3);
+    assert.equal(formulas.filter(n=>n.latex==="x+1").length,2);
+    assert.equal(new Set(formulas.map(n=>n.id)).size,3);
     // A centered equation at either document edge still allows writing before and after.
     await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({
       version:2,doc:{type:"doc",content:[{type:"math_block",attrs:{id:"block",latex:"x^2"}}]}

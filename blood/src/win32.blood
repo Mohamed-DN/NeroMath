@@ -210,6 +210,21 @@ pub struct DockSearch {
 
 // ── Win32 + WebView2LoaderStatic FFI imports ────────────────────────────────────────────────
 
+@repr(C)
+@derive(Copy)
+pub struct FindDataW {
+    pub attributes: u32
+    pub creation: [u32; 2]
+    pub access: [u32; 2]
+    pub write: [u32; 2]
+    pub size_hi: u32
+    pub size_lo: u32
+    pub reserved0: u32
+    pub reserved1: u32
+    pub name: [u16; 260]
+    pub alternate: [u16; 14]
+}
+
 pub extern service Win32 {
     // user32
     fn message_box_w(hwnd: u64, @ptr text: [u16], @ptr caption: [u16], kind: u32) -> i32 = "MessageBoxW";
@@ -248,6 +263,13 @@ pub extern service Win32 {
     fn heap_alloc(heap: u64, flags: u32, bytes: u64) -> u64 = "HeapAlloc";
     fn heap_free(heap: u64, flags: u32, mem: u64) -> i32 = "HeapFree";
     fn get_current_process_id() -> u32 = "GetCurrentProcessId";
+    fn get_system_time_as_file_time(@ptr mut time: [u32]) = "GetSystemTimeAsFileTime";
+    fn find_first_file_w(@ptr pattern: [u16], mut data: FindDataW) -> u64 = "FindFirstFileW";
+    fn find_next_file_w(handle: u64, mut data: FindDataW) -> i32 = "FindNextFileW";
+    fn find_close(handle: u64) -> i32 = "FindClose";
+    fn open_process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
+    fn get_exit_code_process(handle: u64, mut code: u32) -> i32 = "GetExitCodeProcess";
+    fn get_last_error() -> u32 = "GetLastError";
     fn set_environment_variable_w(@ptr name: [u16], @ptr value: Option<[u16]>) -> i32 = "SetEnvironmentVariableW";
     fn get_environment_variable_w(@ptr name: [u16], @ptr mut buf: [u16], size: u32) -> u32 = "GetEnvironmentVariableW";
     fn get_module_handle_ex_w(flags: u32, addr: u64, mut out_mod: u64) -> i32 = "GetModuleHandleExW";
@@ -518,17 +540,21 @@ pub fn heap_take_utf8(ptr: u64, max_bytes: u64) -> Option<str> needs { std.Unsaf
     if ptr == 0 { return .None }
     let src = std.ffi.Ptr.from_raw<u8>(ptr)
     let out: Vec<u8> = Vec.with_capacity<u8>(128)
-    for i in 0..max_bytes {
+    let terminated = false
+    for i in 0..(max_bytes + 1) {
         let b = src.read_at(i)
-        if b == 0 { break }
+        if b == 0 { terminated = true; break }
+        if i == max_bytes { break }
         out.push(b)
     }
     heap_dealloc(ptr)
+    if !terminated { return .None }
     let text = std.text.from_utf8(out) catch { Malformed { .. } => return .None }
     .Some(text)
 }
 
 test "Win64 ABI struct sizes match MSVC" {
+    assert std.mem.size_of<FindDataW>() == 592
     assert std.mem.size_of<Guid>() == 16
     assert std.mem.size_of<Rect>() == 16
     assert std.mem.size_of<NppData>() == 24
@@ -552,4 +578,86 @@ test "filter builder ends with double NUL" {
     assert f.len() >= 2
     assert f[f.len() - 1] == 0
     assert f[f.len() - 2] == 0
+}
+
+/// Read a COM-owned NUL-terminated UTF-16 message without accepting truncated input.
+pub fn read_wide_bounded(ptr: u64, max_units: u64) -> Option<str> needs { std.Unsafe } {
+    if ptr == 0 { return .None }
+    let p = std.ffi.Ptr.from_raw<u16>(ptr)
+    let units: Vec<u16> = Vec.with_capacity<u16>(64)
+    for i in 0..(max_units + 1) {
+        let u = p.read_at(i)
+        if u == 0 { return .Some(std.utf16.utf16_to_utf8_lossy(units)) }
+        if i == max_units { return .None }
+        units.push(u)
+    }
+    .None
+}
+
+/// Format a unique per-launch autosave filename with real UTC FILETIME and process ID.
+pub fn new_draft_name() -> str needs { Win32 } {
+    let ft: [u32; 2] = [0u32, 0u32]
+    Win32.get_system_time_as_file_time(mut ft)
+    let ticks = (ft[1].to_u64() << 32) | ft[0].to_u64()
+    let pid = Win32.get_current_process_id()
+    "draft-$ticks-$pid.nmath"
+}
+
+/// Strictly restrict draft IDs to generated basenames, never filesystem paths.
+pub fn draft_pid(name: str) -> Option<u32> {
+    if !name.starts_with("draft-") || !name.ends_with(".nmath") || name.len() < 15 { return .None }
+    let body = name[6..name.len() - 6]
+    let split = body.find("-") catch { NotFound => return .None }
+    let stamp = std.num.parse_u64(body[0..split]) catch { Malformed { .. } | std.Overflow { .. } => return .None }
+    let pid = std.num.parse_u64(body[split + 1..]) catch { Malformed { .. } | std.Overflow { .. } => return .None }
+    if stamp == 0 || pid == 0 || pid > 4294967295 { return .None }
+    // Reject signs, whitespace and alternate encodings accepted by numeric parsers.
+    if name != "draft-$stamp-$pid.nmath" { return .None }
+    .Some(pid.to_u32())
+}
+
+pub fn draft_process_active(pid: u32) -> bool needs { Win32 } {
+    let handle = Win32.open_process(0x1000, 0, pid)
+    // ERROR_INVALID_PARAMETER: PID is not a running process; other errors are conservative.
+    if handle == 0 { return Win32.get_last_error() != 87 }
+    let code: u32 = 0
+    let ok = Win32.get_exit_code_process(handle, mut code)
+    let _ = Win32.close_handle(handle)
+    ok == 0 || code == 259
+}
+
+/// Find newest inactive session draft. QA may include its own active slot explicitly.
+pub fn latest_draft(dir: str, include_active: bool) -> Option<str> needs { Win32 } {
+    let data = FindDataW {
+        attributes: 0, creation: [0; 2], access: [0; 2], write: [0; 2],
+        size_hi: 0, size_lo: 0, reserved0: 0, reserved1: 0, name: [0; 260], alternate: [0; 14],
+    }
+    let pattern = join_path(dir, "draft-*.nmath")
+    let handle = Win32.find_first_file_w(to_wide_nul(pattern), mut data)
+    if handle == INVALID_HANDLE_VALUE { return .None }
+    let best: str = ""
+    let best_time: u64 = 0
+    loop {
+        if (data.attributes & 16) == 0 {
+            let name = wide_slice_to_str(data.name)
+            if draft_pid(name) is .Some(pid) {
+                if include_active || !draft_process_active(pid) {
+                    let t = (data.write[1].to_u64() << 32) | data.write[0].to_u64()
+                    if best.is_empty() || t > best_time { best = name; best_time = t }
+                }
+            }
+        }
+        if Win32.find_next_file_w(handle, mut data) == 0 { break }
+    }
+    let _ = Win32.find_close(handle)
+    if best.is_empty() { .None } else { .Some(best) }
+}
+
+test "draft filenames forbid traversal or inappropriate identifiers" {
+    assert draft_pid("draft-132123456789-42.nmath") == .Some(42u32)
+    assert draft_pid("../draft-132123456789-42.nmath").is_none()
+    assert draft_pid("draft-1-42.nmath/../x").is_none()
+    assert draft_pid("draft-1-00042.nmath").is_none()
+    assert draft_pid("draft-0-42.nmath").is_none()
+    assert draft_pid("draft-1-4294967296.nmath").is_none()
 }
