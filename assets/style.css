@@ -587,3 +587,17 @@ menclose[notation~="updiagonalstrike"][notation~="downdiagonalstrike"]{backgroun
 #quick-symbols button{min-width:28px;height:26px;padding:2px 5px;background:var(--bg-surface);border:1px solid var(--border);border-radius:4px;color:var(--ink);font:15px/1 var(--font-math);white-space:nowrap}
 #quick-symbols button:hover{background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent)}
 @media(max-width:500px){#quick-symbols{gap:2px;padding:2px 3px}#quick-symbols button{min-width:23px;padding:1px 3px;font-size:13px}}
+
+/* Inline mathematics takes the width of its actual content. Only an empty
+   equation retains a hit target; the focus outline does not move adjacent text. */
+.math-node.inline-math{margin:0;border:0;vertical-align:baseline;align-items:baseline;line-height:inherit}
+.math-node.inline-math math-field{padding:0 1px;min-width:0;line-height:1.15;font-size:1em}
+.math-node.inline-math[data-empty="true"] math-field{min-width:24px}
+.math-node.inline-math:hover{box-shadow:inset 0 0 0 1px var(--accent-border)}
+.math-node.inline-math:focus-within,.math-node.inline-math.ProseMirror-selectednode{box-shadow:inset 0 0 0 1px var(--accent)}
+.math-node.inline-math math-field::part(menu-toggle){display:none!important}
+.math-node.inline-math math-field::part(container){padding:0}
+.static-inline{vertical-align:baseline}
+.tidy-btn{color:var(--accent);border:1px solid var(--accent-border);background:var(--accent-soft)}
+.preference-btn[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-border)}
+@media print{.static-inline{vertical-align:baseline}}

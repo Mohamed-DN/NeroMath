@@ -85,6 +85,12 @@ Native host integration tools are shown only where applicable.
 
 Click a template to insert it at the caret, or drag it to the desired writing position. Click an existing formula to change it. Use the keyboard or click into placeholders to fill numerators, denominators, exponents and other fields. Titles, exercise headings, separator lines and paragraphs are also draggable.
 
+## Writing and tidying (development branch)
+
+**Tidy** normalizes redundant horizontal whitespace, spacing around punctuation, and explicit answer/solution labels; it is one undoable edit. It does not evaluate formulas or rewrite sentences, code spans, or math atoms.
+
+**Spelling** toggles the host browser's normal spelling checker for prose (dictionary and context-menu availability depend on the host). **Autocorrect** is optional and local: in Italian mode it corrects a small fixed list of unambiguous accent errors when typing a space, such as `perche` → `perché`. It does not correct ambiguous words, inspect formulas, or send content to an AI service. Preferences are stored locally. In-line formula widgets now fit their actual contents; blank fields retain a usable target.
+
 ## Symbols and mathematical annotations
 
 In the current development branch, the quick-symbol strip keeps ∞, −∞, +∞ and ℝ visible even when another category is selected. To write the domain of a polynomial, insert an inline formula, type D(f)= and click ℝ. To write an interval, search for “interval” or use Geometry & Vectors, which includes open, closed, half-open and unbounded intervals.

@@ -48,7 +48,7 @@ VS Code exports printable HTML which you open in a browser to save as PDF. The p
 
 ## What you can do
 
-- Type text before, between and after math without breaking the flow.
+- Type text before, between and after math without breaking the flow. Main adds compact inline math, one-click undoable tidying, browser spelling and optional local Italian accent correction.
 - Work on separated A4 pages (default) or in a continuous view.
 - Main branch: use 222 symbol and template entries across nine searchable categories, including fractions, roots, limits, derivatives, integrals, intervals, matrices, vectors and probability. The quick strip keeps ∞, −∞, +∞ and ℝ available in every category.
 - Mark algebraic steps by hand: cancellation, residual values, braces, boxed results and implication arrows.

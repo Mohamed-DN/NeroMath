@@ -3,6 +3,7 @@ import {validatePlot} from "./plot.js";
 import {decodeWorksheet} from "./worksheet.js";
 import {serializeMarkdown,renderPrintDocument} from "./export.js";
 import {groups} from "./palette.js";
+import {polishWorksheet,correctTypedSpace} from "./polish.js";
 import {MathView} from "./math-view.js";
 import {mime,moveMime,parseTool} from "./transfer.js";
 import {Schema} from "prosemirror-model";
@@ -141,6 +142,15 @@ function hasContent(doc){
 
 let metricFrame=0,pageMode="paged",pageStyle=null;
 const STORAGE_PAGE_MODE="neromath.page-mode";
+const STORAGE_SPELL="neromath.spellcheck",STORAGE_AUTOCORRECT="neromath.autocorrect";
+let spellingEnabled=storageGet(STORAGE_SPELL)!=="off";
+let autocorrectEnabled=storageGet(STORAGE_AUTOCORRECT)==="on";
+function writingPreferences(){
+  if(view){view.dom.setAttribute("spellcheck",String(spellingEnabled));view.dom.setAttribute("lang",lang);}
+  for(const [id,on] of [["spellcheck",spellingEnabled],["autocorrect",autocorrectEnabled]]){
+    const el=document.getElementById(id);if(el)el.setAttribute("aria-pressed",String(on));
+  }
+}
 const PAGE_MARGIN=18*96/25.4,PAGE_GAP=24;
 
 function setPageMode(mode){
@@ -450,6 +460,7 @@ function createView(doc){
     handleDrop,
     handlePaste:(v,event,slice)=>{if(checkPastedTables(slice))return false;event.preventDefault();report(T().tooLarge,"error");return true;},
     handleKeyDown:crossInlineMath,
+    handleTextInput:(v,from,to,text)=>autocorrectEnabled&&lang==="it"&&correctTypedSpace(v,from,to,text),
     handleDOMEvents:{
       pointerdown:(v,e)=>{if(!e.target.closest?.(".math-node"))activeMath=null;return false;},
       dragover:(v,e)=>{if([...e.dataTransfer.types].includes(mime)||[...e.dataTransfer.types].includes(moveMime)){e.preventDefault();e.dataTransfer.dropEffect=[...e.dataTransfer.types].includes(moveMime)?"move":"copy";return true;}return false;}
@@ -825,6 +836,11 @@ localizePageMode();
     }
     const langSel=document.getElementById("lang");
     if(langSel)langSel.value=lang;
+    writingPreferences();
+    const writingLabels=lang==="it"?{polish:["Riordina","Riordina spazi e intestazioni (annullabile)"],spellcheck:["Ortografia","Controllo ortografico del browser"],autocorrect:["Autocorrezione","Correggi automaticamente alcuni accenti italiani"]}:{polish:["Tidy","Tidy spacing and labels (undoable)"],spellcheck:["Spelling","Browser spelling checker"],autocorrect:["Autocorrect","Correct common Italian accents while typing"]};
+    for(const [id,[label,tip]] of Object.entries(writingLabels)){
+      const el=document.getElementById(id);el.querySelector(".btn-label").textContent=label;el.title=tip;el.setAttribute("aria-label",label);
+    }
     renderPalette();
     if(!keyPanel.hidden)renderKeys(activeKeyGroup);
     refreshCount();
@@ -867,6 +883,18 @@ localizePageMode();
     el.addEventListener("click",()=>run(cmd));
   }
 
+  for(const id of ["polish","spellcheck","autocorrect"])document.getElementById(id).addEventListener("pointerdown",e=>e.preventDefault());
+  document.getElementById("polish").addEventListener("click",()=>{
+    activeMath=null;
+    const changed=polishWorksheet(view.state,view.dispatch);
+    view.focus();report(lang==="it"?(changed?"Foglio riordinato. Ctrl+Z per annullare.":"Il foglio è già ordinato."):(changed?"Worksheet tidied. Ctrl+Z to undo.":"Worksheet is already tidy."));
+  });
+  document.getElementById("spellcheck").addEventListener("click",()=>{
+    spellingEnabled=!spellingEnabled;storageSet(STORAGE_SPELL,spellingEnabled?"on":"off");writingPreferences();
+  });
+  document.getElementById("autocorrect").addEventListener("click",()=>{
+    autocorrectEnabled=!autocorrectEnabled;storageSet(STORAGE_AUTOCORRECT,autocorrectEnabled?"on":"off");writingPreferences();
+  });
   keyToggle.addEventListener("click",()=>showKeys(keyPanel.hidden));
   document.getElementById("closekeys").addEventListener("click",()=>showKeys(false));
   for(const id of ["newproject","saveproject","saveas","loadproject","pickdraft","save","pdf","pdfpreview","sheet","expand"])document.getElementById(id).addEventListener("click",()=>native(id));

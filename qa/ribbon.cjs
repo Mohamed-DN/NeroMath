@@ -46,6 +46,56 @@ const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("n
     await page.locator("#graph-cancel").click();
     await page.locator("#keyboard").click();
     assert.equal(await page.locator("#keypanel").isHidden(),true);
+    // Real user-facing tidy action. Exercise prose, marks, math identity and code.
+    await page.setViewportSize({width:1440,height:900});
+    await page.locator("#lang").selectOption("it");
+    const messy={version:2,doc:{type:"doc",content:[
+      {type:"heading",attrs:{level:1},content:[{type:"text",text:"  UNITÀ  3: "}]},
+      {type:"paragraph",content:[{type:"text",text:"risposta:il  dominio  è "},{type:"math_inline",attrs:{id:"compact-infinity",latex:"-\\infty"}},{type:"text",text:" ,  bene ."}]},
+      {type:"paragraph",content:[{type:"text",text:"b)una  frase "},{type:"text",text:"code  sample",marks:[{type:"code"}]}]},
+      {type:"code_block",content:[{type:"text",text:"  x  =  2"}]},
+      {type:"paragraph"}
+    ]}};
+    assert.equal(await page.evaluate(data=>window.NeroMathQA.importProject(JSON.stringify(data)),messy),true);
+    const original=await page.evaluate(()=>window.NeroMathQA.project());
+    await page.locator("#polish").click();
+    const clean=await page.evaluate(()=>window.NeroMathQA.project());
+    assert.equal(clean.doc.content[0].content[0].text,"UNITÀ 3:");
+    const mixed=clean.doc.content[1].content;
+    assert.equal(mixed[0].text,"risposta:");
+    assert.ok(mixed[0].marks.some(x=>x.type==="strong"));
+    assert.deepEqual(mixed.find(x=>x.type==="math_inline").attrs,original.doc.content[1].content[1].attrs);
+    assert.ok(mixed.some(x=>x.type==="text"&&x.text===", bene."));
+    assert.ok(clean.doc.content[2].content.some(x=>x.text==="b) una frase "));
+    assert.ok(clean.doc.content[2].content.some(x=>x.text==="code  sample"));
+    assert.equal(clean.doc.content[3].content[0].text,"  x  =  2");
+    await page.locator("#polish").click();
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),clean);
+    await page.locator("#undo").click();
+    assert.deepEqual(await page.evaluate(()=>window.NeroMathQA.project()),original);
+    // Compact maths is still clickable and its size is independent of neighbours.
+    const compact=await page.locator('[data-mathid="compact-infinity"]').evaluate(n=>{
+      const s=getComputedStyle(n),f=getComputedStyle(n.querySelector("math-field"));
+      return {margin:s.marginLeft,border:s.borderLeftWidth,min:f.minWidth,padding:f.paddingLeft,width:n.getBoundingClientRect().width};
+    });
+    assert.equal(compact.margin,"0px");assert.equal(compact.border,"0px");assert.equal(compact.min,"0px");
+    assert.ok(compact.width>0&&compact.width<42,JSON.stringify(compact));
+    await page.evaluate(()=>window.NeroMathQA.preparePrint());
+    assert.ok(await page.locator("#printDocument .static-inline math").count());
+    // Browser spellcheck toggle and explicit local Italian accent correction.
+    await page.locator("#spellcheck").click();
+    assert.equal(await page.locator(".ProseMirror").getAttribute("spellcheck"),"false");
+    await page.locator("#spellcheck").click();
+    assert.equal(await page.locator(".ProseMirror").getAttribute("spellcheck"),"true");
+    await page.locator("#autocorrect").click();
+    assert.equal(await page.locator("#autocorrect").getAttribute("aria-pressed"),"true");
+    await page.locator(".ProseMirror > p").last().click();
+    await page.keyboard.type("perche ");
+    await page.waitForFunction(()=>window.NeroMathQA.project().doc.content.at(-1)?.content?.[0]?.text==="perché ");
+    await page.keyboard.type("e ");
+    assert.ok((await page.locator(".ProseMirror > p").last().textContent()).includes("perché e"));
+    await page.locator("#autocorrect").click();
+    assert.equal(await page.locator("#autocorrect").getAttribute("aria-pressed"),"false");
     assert.deepEqual(errors,[]);
     console.log("Grouped toolbars, hidden native-only commands, bilingual accessibility, inline math and narrow viewport: OK");
   }finally{await browser.close();}

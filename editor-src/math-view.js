@@ -6,7 +6,7 @@ export class MathView {
     this.node=node;this.view=v;this.getPos=getPos;this.actions=actions;
     this.dom=document.createElement(node.type.name==="math_inline"?"span":"div");
     this.dom.className="math-node "+(node.type.name==="math_inline"?"inline-math":"block-math");
-    this.dom.contentEditable="false";this.dom.dataset.mathid=node.attrs.id;
+    this.dom.contentEditable="false";this.dom.dataset.mathid=node.attrs.id;this.dom.dataset.empty=String(!node.attrs.latex.trim());
     this.field=document.createElement("math-field");
     this.field.mathVirtualKeyboardPolicy="manual";
     this.field.setAttribute("aria-label",actions.translate().mathAria);
@@ -37,7 +37,7 @@ export class MathView {
   }
   update(node){
     if(node.type!==this.node.type)return false;
-    this.node=node;this.dom.dataset.mathid=node.attrs.id;
+    this.node=node;this.dom.dataset.mathid=node.attrs.id;this.dom.dataset.empty=String(!node.attrs.latex.trim());
     if(this.field.value!==node.attrs.latex)this.field.setValue(node.attrs.latex,{silenceNotifications:true});
     return true;
   }

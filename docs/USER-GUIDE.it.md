@@ -85,6 +85,12 @@ I comandi di integrazione specifici compaiono solo nelle edizioni che li support
 
 Puoi cliccare sui simboli per inserirli al cursore o trascinarli nel punto in cui stai scrivendo. Clicca su una formula già presente per modificarla; puoi riempire numeratore, denominatore, esponente e altri campi direttamente con mouse e tastiera. Anche Titolo, Esercizio, Linea e Paragrafo si possono trascinare.
 
+## Riordino e correzione (ramo di sviluppo)
+
+**Riordina** normalizza spazi ripetuti e spazi prima della punteggiatura, rende più leggibili le etichette come `Risposta:` e `Soluzione:`. È una sola modifica annullabile con Ctrl+Z; non riscrive né calcola formule, non modifica blocchi di codice e non cambia le parole.
+
+**Ortografia** attiva il controllo del browser per il testo. I dizionari e il menu contestuale dipendono dal sistema e dall'edizione. **Autocorrezione** è facoltativa e locale: con lingua IT corregge un piccolo elenco di accenti non ambigui quando digiti uno spazio, ad esempio `perche` → `perché`. Non corregge automaticamente `e` in `è`, non modifica i campi matematici e non usa servizi AI. Le formule in linea occupano meno spazio; quelle vuote conservano un'area cliccabile.
+
 ## Simboli e annotazioni
 
 Nel ramo di sviluppo corrente i pulsanti rapidi ∞, −∞, +∞ e ℝ sono sempre visibili, indipendentemente dalla categoria. Per scrivere il dominio di un polinomio, inserisci una formula in linea, scrivi D(f)= e clicca ℝ. Per un intervallo, cerca «intervallo» oppure usa Geometria e vettori: trovi intervalli aperti, chiusi, semiaperti e illimitati.
