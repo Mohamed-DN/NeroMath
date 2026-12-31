@@ -16,6 +16,6 @@ The target is a trustworthy everyday worksheet editor, not a feature-count score
 - Authenticode certificate, signature and release provenance. SHA256 integrity is not a trusted publisher identity.
 - Longer sessions, broad Notepad++/WebView2 and Windows/DPI matrix, IME/Arabic input, screen-reader and accessibility manual checks, malformed file fuzzing, crash/power-loss and concurrent-session tests.
 - Printed pagination versus on-screen A4 guides for very long documents, complex formulas and multiple zoom settings; do not promise exact WYSIWYG pagination.
-- Independent review of COM FFI, memory safety and untrusted message handling before declaring production-ready.
+- Independent audit of remaining COM FFI and memory safety before declaring production-ready. The raw LPARAM bridge has already been replaced with a bounded typed FIFO and tested against forged messages; see NATIVE-BRIDGE.md.
 
 Keep all public release claims tied to reproducible evidence; do not publish stable 1.0 until gates are addressed or explicitly accepted and documented.

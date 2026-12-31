@@ -2,6 +2,8 @@
 
 ## 0.7.0 (preview)
 
+- Hardened native WebView2 bridge: bounded typed FIFO replaces raw LPARAM heap pointers; real WebView2 fixture exercises commands and rejects forged Windows message parameters.
+
 - Batch editor counters to animation frames and rebuild A4 guides only when their number or language changes.
 
 - Replaced raw process-environment state anchor with opaque Blood state handle and hardened COM teardown. Documented reproducible upstream runtime unload defect; pin retained for safety.
