@@ -1,22 +1,15 @@
+import {serializeMarkdown,renderPrintDocument} from "./export.js";
+import {groups} from "./palette.js";
+import {MathView} from "./math-view.js";
+import {mime,moveMime,parseTool} from "./transfer.js";
 import {Schema} from "prosemirror-model";
-import {EditorState,Plugin,Selection} from "prosemirror-state";
+import {EditorState,Plugin,Selection,TextSelection} from "prosemirror-state";
 import {EditorView} from "prosemirror-view";
 import {schema as basic} from "prosemirror-schema-basic";
 import {addListNodes,wrapInList,splitListItem,liftListItem,sinkListItem} from "prosemirror-schema-list";
 import {baseKeymap,toggleMark,setBlockType,chainCommands} from "prosemirror-commands";
 import {keymap} from "prosemirror-keymap";
 import {history,undo,redo} from "prosemirror-history";
-
-const groups={
-  "Base":[["frac","\\frac{#?}{#?}","Frazione","Fraction"],["√","\\sqrt{#?}","Radice quadrata","Square root"],["ⁿ√","\\sqrt[#?]{#?}","Radice n-esima","n-th root"],["xⁿ","#?^{#?}","Potenza","Power"],["xₙ","#?_{#?}","Pedice","Subscript"],["±","\\pm","Più o meno","Plus-minus"],["×","\\times","Moltiplicazione","Multiply"],["÷","\\div","Divisione","Divide"],["·","\\cdot","Prodotto","Dot product"],["( )","\\left(#?\\right)","Parentesi","Parentheses"],["[ ]","\\left[#?\\right]","Quadre","Brackets"],["|x|","\\left|#?\\right|","Valore assoluto","Absolute value"],["∞","\\infty","Infinito","Infinity"],["π","\\pi","Pi greco","Pi"],["≤","\\le","Minore uguale","Less or equal"],["≥","\\ge","Maggiore uguale","Greater or equal"],["≠","\\ne","Diverso","Not equal"],["≈","\\approx","Approssimativamente","Approximately"],["…","\\ldots","Puntini","Ellipsis"]],
-  "Analisi":[["lim","\\lim_{#?\\to #?}#?","Limite","Limit"],["lim⁺","\\lim_{#?\\to #?^+}#?","Limite destro","Right limit"],["lim⁻","\\lim_{#?\\to #?^-}#?","Limite sinistro","Left limit"],["x→∞","\\lim_{x\\to\\infty}#?","Limite infinito","Limit to infinity"],["f′","f'\\left(#?\\right)","Derivata prima","First derivative"],["f″","f''\\left(#?\\right)","Derivata seconda","Second derivative"],["d/dx","\\frac{d}{dx}#?","Derivata","Derivative"],["dy/dx","\\frac{dy}{dx}","Derivata di y","Derivative of y"],["∂","\\frac{\\partial #?}{\\partial #?}","Derivata parziale","Partial derivative"],["∫","\\int #?\\,dx","Integrale","Integral"],["∫ᵇₐ","\\int_{#?}^{#?}#?\\,dx","Integrale definito","Definite integral"],["∬","\\iint #?\\,dA","Integrale doppio","Double integral"],["[F]","\\left[#?\\right]_{#?}^{#?}","Estremi primitiva","Evaluation bar"],["Σ","\\sum_{#?}^{#?}#?","Sommatoria","Summation"],["Π","\\prod_{#?}^{#?}#?","Prodotto","Product"],["aₙ","a_{#?}","Successione","Sequence"],["Δ","\\Delta","Delta","Delta"],["→","\\to","Tende a","Approaches"],["ε","\\varepsilon","Epsilon","Epsilon"]],
-  "Funzioni":[["sin","\\sin\\left(#?\\right)","Seno","Sine"],["cos","\\cos\\left(#?\\right)","Coseno","Cosine"],["tan","\\tan\\left(#?\\right)","Tangente","Tangent"],["arcsin","\\arcsin\\left(#?\\right)","Arcoseno","Arcsine"],["arccos","\\arccos\\left(#?\\right)","Arcocoseno","Arccosine"],["arctan","\\arctan\\left(#?\\right)","Arcotangente","Arctangent"],["ln","\\ln\\left(#?\\right)","Logaritmo naturale","Natural log"],["log","\\log_{#?}\\left(#?\\right)","Logaritmo","Logarithm"],["eˣ","e^{#?}","Esponenziale","Exponential"],["f(x)","f\\left(#?\\right)","Funzione","Function"],["f∘g","f\\circ g","Composizione","Composition"],["max","\\max\\left(#?\\right)","Massimo","Maximum"],["min","\\min\\left(#?\\right)","Minimo","Minimum"],["sup","\\sup #?","Estremo superiore","Supremum"],["inf","\\inf #?","Estremo inferiore","Infimum"],["⌊x⌋","\\lfloor#?\\rfloor","Parte intera","Floor"],["⌈x⌉","\\lceil#?\\rceil","Arrotondamento superiore","Ceiling"]],
-  "Insiemi e logica":[["ℕ","\\mathbb{N}","Naturali","Naturals"],["ℤ","\\mathbb{Z}","Interi","Integers"],["ℚ","\\mathbb{Q}","Razionali","Rationals"],["ℝ","\\mathbb{R}","Reali","Reals"],["ℂ","\\mathbb{C}","Complessi","Complex"],["∈","\\in","Appartiene","Element of"],["∉","\\notin","Non appartiene","Not element of"],["⊂","\\subset","Sottoinsieme","Subset"],["⊆","\\subseteq","Sottoinsieme uguale","Subset or equal"],["∪","\\cup","Unione","Union"],["∩","\\cap","Intersezione","Intersection"],["∅","\\varnothing","Insieme vuoto","Empty set"],["\\","\\setminus","Differenza","Set difference"],["∀","\\forall","Per ogni","For all"],["∃","\\exists","Esiste","Exists"],["¬","\\neg","Negazione","Not"],["∧","\\land","AND","AND"],["∨","\\lor","OR","OR"],["⇒","\\Rightarrow","Implica","Implies"],["⇔","\\Leftrightarrow","Se e solo se","If and only if"],["↔","\\leftrightarrow","Doppia freccia","Double arrow"],["⊕","\\oplus","XOR","XOR"],["{ }","\\left\\{#?\\right\\}","Insieme","Set braces"]],
-  "Matrici e sistemi":[["2×2","\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}","Matrice 2 × 2","2 × 2 Matrix"],["3×3","\\begin{pmatrix}#?&#?&#?\\\\#?&#?&#?\\\\#?&#?&#?\\end{pmatrix}","Matrice 3 × 3","3 × 3 Matrix"],["det","\\begin{vmatrix}#?&#?\\\\#?&#?\\end{vmatrix}","Determinante","Determinant"],["casi","\\begin{cases}#?&#?\\\\#?&#?\\end{cases}","Funzione a tratti / sistema","Piecewise / system"],["v⃗","\\vec{#?}","Vettore","Vector"],["‖v‖","\\left\\|#?\\right\\|","Norma","Norm"],["Aᵀ","#?^{T}","Trasposta","Transpose"],["A⁻¹","#?^{-1}","Inversa","Inverse"],["n!","#?!","Fattoriale","Factorial"],["n k","\\binom{#?}{#?}","Coefficiente binomiale","Binomial"],["mod","\\bmod","Modulo","Modulo"],["O(n)","O\\left(#?\\right)","Complessità","Big-O"]],
-  "Greco":[["α","\\alpha","Alfa","Alpha"],["β","\\beta","Beta","Beta"],["γ","\\gamma","Gamma","Gamma"],["δ","\\delta","Delta","Delta"],["ε","\\epsilon","Epsilon","Epsilon"],["ζ","\\zeta","Zeta","Zeta"],["η","\\eta","Eta","Eta"],["θ","\\theta","Theta","Theta"],["ι","\\iota","Iota","Iota"],["κ","\\kappa","Kappa","Kappa"],["λ","\\lambda","Lambda","Lambda"],["μ","\\mu","Mu","Mu"],["ν","\\nu","Nu","Nu"],["ξ","\\xi","Xi","Xi"],["π","\\pi","Pi","Pi"],["ρ","\\rho","Rho","Rho"],["σ","\\sigma","Sigma","Sigma"],["τ","\\tau","Tau","Tau"],["φ","\\phi","Phi","Phi"],["χ","\\chi","Chi","Chi"],["ψ","\\psi","Psi","Psi"],["ω","\\omega","Omega","Omega"],["Γ","\\Gamma","Gamma maiuscola","Capital Gamma"],["Δ","\\Delta","Delta maiuscola","Capital Delta"],["Θ","\\Theta","Theta maiuscola","Capital Theta"],["Λ","\\Lambda","Lambda maiuscola","Capital Lambda"],["Σ","\\Sigma","Sigma maiuscola","Capital Sigma"],["Φ","\\Phi","Phi maiuscola","Capital Phi"],["Ω","\\Omega","Omega maiuscola","Capital Omega"]],
-  "Probabilità":[["P(A)","P\\left(#?\\right)","Probabilità","Probability"],["P(A|B)","P\\left(#?\\mid#?\\right)","Probabilità condizionata","Conditional probability"],["E[X]","\\mathbb{E}\\left[#?\\right]","Valore atteso","Expected value"],["Var","\\operatorname{Var}\\left(#?\\right)","Varianza","Variance"],["Cov","\\operatorname{Cov}\\left(#?,#?\\right)","Covarianza","Covariance"],["x̄","\\bar{x}","Media campionaria","Sample mean"],["σ²","\\sigma^2","Varianza","Variance"],["n k","\\binom{#?}{#?}","Combinazioni","Combinations"],["n!","#?!","Fattoriale","Factorial"],["∼","\\sim","Distribuito come","Distributed as"],["N","\\mathcal{N}\\left(#?,#?\\right)","Distribuzione normale","Normal distribution"],["P","\\operatorname{Poisson}\\left(#?\\right)","Distribuzione di Poisson","Poisson distribution"]],
-  "Geometria e vettori":[["∠","\\angle","Angolo","Angle"],["⊥","\\perp","Perpendicolare","Perpendicular"],["∥","\\parallel","Parallelo","Parallel"],["°","^{\\circ}","Gradi","Degrees"],["∆","\\triangle","Triangolo","Triangle"],["v⃗","\\vec{#?}","Vettore","Vector"],["‖v‖","\\left\\|#?\\right\\|","Norma","Norm"],["·","\\cdot","Prodotto scalare","Dot product"],["×","\\times","Prodotto vettoriale","Cross product"],["∇","\\nabla","Gradiente","Gradient"],["∇²","\\nabla^2","Laplaciano","Laplacian"],["∂","\\partial","Derivata parziale","Partial derivative"],["[a,b]","\\left[#?,#?\\right]","Intervallo chiuso","Closed interval"],["(a,b)","\\left(#?,#?\\right)","Intervallo aperto","Open interval"]]
-};
 
 const i18n={
   it:{
@@ -94,7 +87,6 @@ const i18n={
   }
 };
 
-const ns="http://www.w3.org/1998/Math/MathML",mime="application/x-neromath-tool",moveMime="application/x-neromath-move";
 const STORAGE_DRAFT="neromath.autosave.v2",STORAGE_LANG="neromath.lang",STORAGE_THEME="neromath.theme",STORAGE_ZOOM="neromath.zoom";
 const A4_HEIGHT_PX=297*96/25.4, MAX_HOST_BYTES=1048576;
 
@@ -233,68 +225,6 @@ const uniqueMathIdPlugin=new Plugin({
   }
 });
 
-class MathView {
-  constructor(node,v,getPos){
-    this.node=node;this.view=v;this.getPos=getPos;
-    this.dom=document.createElement(node.type.name==="math_inline"?"span":"div");
-    this.dom.className="math-node "+(node.type.name==="math_inline"?"inline-math":"block-math");
-    this.dom.contentEditable="false";this.dom.dataset.mathid=node.attrs.id;
-    this.field=document.createElement("math-field");
-    this.field.mathVirtualKeyboardPolicy="manual";
-    this.field.setAttribute("aria-label",T().mathAria);
-    this.field.value=node.attrs.latex||"";
-    this.grip=document.createElement("span");
-    this.grip.className="math-grip";this.grip.textContent="⠿";this.grip.title=T().dragGrip;this.grip.draggable=true;
-    this.dom.append(this.grip,this.field);
-    this.field.addEventListener("focusin",()=>{activeMath=this;});
-    this.field.addEventListener("input",()=>{
-      let p;try{p=this.getPos();}catch{return;}
-      if(typeof p!=="number")return;
-      const current=v.state.doc.nodeAt(p);
-      if(!current||current.type!==this.node.type)return;
-      const value=this.field.value;
-      if(current.attrs.latex!==value&&value.length<=16000)v.dispatch(v.state.tr.setNodeMarkup(p,null,{...current.attrs,latex:value}));
-    });
-    this.field.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();this.leave();}});
-    this.field.addEventListener("move-out",e=>{if(e.detail?.direction==="forward"||e.detail?.direction==="right"){e.preventDefault();this.leave();}});
-    this.grip.addEventListener("dragstart",e=>{let p;try{p=this.getPos();}catch{return;}e.dataTransfer.setData(moveMime,JSON.stringify({id:this.node.attrs.id,pos:p}));e.dataTransfer.effectAllowed="move";e.stopPropagation();});
-    this.dom.addEventListener("dragover",e=>{if([...e.dataTransfer.types].includes(mime)){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="copy";}});
-    this.dom.addEventListener("drop",e=>{const x=parseTool(e.dataTransfer);if(x?.kind==="symbol"){e.preventDefault();e.stopPropagation();this.field.focus();this.field.insert(x.latex,{selectionMode:"placeholder"});}});
-  }
-  update(node){
-    if(node.type!==this.node.type)return false;
-    this.node=node;this.dom.dataset.mathid=node.attrs.id;
-    if(this.field.value!==node.attrs.latex)this.field.setValue(node.attrs.latex,{silenceNotifications:true});
-    return true;
-  }
-  selectNode(){this.dom.classList.add("ProseMirror-selectednode");}
-  deselectNode(){this.dom.classList.remove("ProseMirror-selectednode");}
-  stopEvent(e){return e.target===this.field||this.field.contains(e.target)||e.composedPath?.().includes(this.field)||e.target===this.grip;}
-  ignoreMutation(){return true;}
-  destroy(){if(activeMath===this)activeMath=null;}
-  leave(){
-    let p;try{p=this.getPos();}catch{return;}
-    if(typeof p!=="number")return;
-    activeMath=null;
-    let tr=this.view.state.tr;let end=p+this.node.nodeSize;
-    if(end===tr.doc.content.size||!tr.doc.resolve(end).parent.inlineContent){
-      if(this.node.type.name==="math_block"&&end===tr.doc.content.size){tr.insert(end,schema.nodes.paragraph.create());end++;}
-    }
-    tr.setSelection(Selection.near(tr.doc.resolve(Math.min(end,tr.doc.content.size)),1));
-    this.view.dispatch(tr);this.view.focus();
-  }
-}
-
-function parseTool(dt){
-  try{
-    let obj=JSON.parse(dt.getData(mime)||"null");
-    if(!obj||!["symbol","math-block","heading","exercise","rule","paragraph"].includes(obj.kind))return null;
-    if(obj.kind==="symbol"&&typeof obj.latex!=="string")return null;
-    if(obj.latex&&obj.latex.length>16000)return null;
-    return obj;
-  }catch{return null;}
-}
-
 function insertTool(spec,pos=null){
   if(!view||!spec)return;
   if(spec.kind==="symbol"&&pos===null&&activeMath&&activeMath.dom.isConnected){
@@ -374,11 +304,36 @@ function makeState(doc){
   });
 }
 
+const mathActions={
+  translate:T,
+  activate(math){activeMath=math;},
+  deactivate(math){if(activeMath===math)activeMath=null;}
+};
+
+// A plain left/right arrow in prose crosses an equation atom without selecting
+// it. Keep Shift+Arrow, deletion and explicit node selections native, so users
+// can still deliberately select/copy/remove a formula.
+function crossInlineMath(v,event){
+  if(event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return false;
+  if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight")return false;
+  const sel=v.state.selection;
+  if(!(sel instanceof TextSelection)||!sel.empty)return false;
+  const forward=event.key==="ArrowRight";
+  const adjacent=forward?sel.$head.nodeAfter:sel.$head.nodeBefore;
+  if(adjacent?.type.name!=="math_inline")return false;
+  const next=sel.head+(forward?adjacent.nodeSize:-adjacent.nodeSize);
+  activeMath=null;
+  v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc,next)).scrollIntoView());
+  return true;
+}
 function createView(doc){
   if(view){view.updateState(makeState(doc));activeMath=null;refreshCount();return;}
   view=new EditorView(document.getElementById("editor"),{
     state:makeState(doc),
-    nodeViews:{math_inline:(n,v,p)=>new MathView(n,v,p),math_block:(n,v,p)=>new MathView(n,v,p)},
+    nodeViews:{
+      math_inline:(n,v,p)=>new MathView(n,v,p,mathActions),
+      math_block:(n,v,p)=>new MathView(n,v,p,mathActions)
+    },
     dispatchTransaction(tr){
       view.updateState(view.state.apply(tr));
       if(tr.docChanged){
@@ -389,6 +344,7 @@ function createView(doc){
       refreshCount();
     },
     handleDrop,
+    handleKeyDown:crossInlineMath,
     handleDOMEvents:{
       pointerdown:(v,e)=>{if(!e.target.closest?.(".math-node"))activeMath=null;return false;},
       dragover:(v,e)=>{if([...e.dataTransfer.types].includes(mime)||[...e.dataTransfer.types].includes(moveMime)){e.preventDefault();e.dataTransfer.dropEffect=[...e.dataTransfer.types].includes(moveMime)?"move":"copy";return true;}return false;}
@@ -450,55 +406,7 @@ function renderPalette(){
 
 function run(cmd){activeMath=null;if(cmd(view.state,view.dispatch,view))view.focus();}
 
-function withMarks(n){
-  let out=n.text||"";
-  for(const m of n.marks){
-    if(m.type.name==="strong")out="**"+out+"**";
-    if(m.type.name==="em")out="*"+out+"*";
-    if(m.type.name==="underline")out="<u>"+out+"</u>";
-    if(m.type.name==="code")out="`"+out+"`";
-  }
-  return out;
-}
-
-function inlineText(n){
-  let text="";
-  n.forEach(x=>{
-    if(x.isText)text+=withMarks(x);
-    else if(x.type.name==="math_inline"){
-      const l=x.attrs.latex;
-      if(l.includes("\\placeholder")||l.includes("#?"))throw new Error(T().incompleteErr);
-      if(l.trim())text+="$"+l+"$";
-    }else if(x.type.name==="hard_break")text+="  \n";
-  });
-  return text;
-}
-
-function markdownNode(n){
-  const name=n.type.name;
-  if(name==="heading")return "#".repeat(n.attrs.level)+" "+inlineText(n);
-  if(name==="paragraph")return inlineText(n);
-  if(name==="math_block"){
-    const l=n.attrs.latex;
-    if(l.includes("\\placeholder")||l.includes("#?"))throw new Error(T().incompleteErr);
-    return l.trim()?"$$\n"+l+"\n$$":"";
-  }
-  if(name==="horizontal_rule")return "---";
-  if(name==="code_block")return "~~~\n"+n.textContent+"\n~~~";
-  if(name==="blockquote")return [...Array(n.childCount)].map((_,i)=>markdownNode(n.child(i))).join("\n").split("\n").map(l=>"> "+l).join("\n");
-  if(name==="bullet_list"||name==="ordered_list"){
-    let lines=[];
-    n.forEach((li,_off,i)=>lines.push((name==="ordered_list"?(n.attrs.order+i)+". ":"- ")+[...Array(li.childCount)].map((_,j)=>markdownNode(li.child(j))).join("\n").replace(/\n/g,"\n  ")));
-    return lines.join("\n");
-  }
-  return n.textContent;
-}
-
-function markdown(){
-  let blocks=[];
-  view.state.doc.forEach(n=>{const m=markdownNode(n);if(m!==""||n.type.name==="paragraph")blocks.push(m);});
-  return blocks.join("\n\n")+"\n";
-}
+function markdown(){return serializeMarkdown(view.state.doc,T().incompleteErr);}
 
 function project(){return {version:2,doc:view.state.doc.toJSON()};}
 function oldInline(pieces){return pieces.map(p=>p.kind==="math"?schema.nodes.math_inline.create({id:uid(),latex:safeLatex(p.value)}):p.value?schema.text(String(p.value)):null).filter(Boolean);}
@@ -538,39 +446,7 @@ function importProject(raw,silent=false){
   }catch(e){report(e.message,"error");return false;}
 }
 
-const allowedMath=new Set(["math","mrow","mi","mn","mo","mtext","mspace","mfrac","msqrt","mroot","msup","msub","msubsup","mover","munder","munderover","mtable","mtr","mtd","mfenced","menclose","mstyle","mpadded","mphantom","mmultiscripts","mprescripts","none","semantics","merror"]);
-const attrs=new Set(["mathvariant","stretchy","accent","accentunder","mathsize","columnalign","rowalign","displaystyle","scriptlevel","linethickness","fence","separator","form","lspace","rspace","notation","align","columnspacing","rowspacing","width","height","depth","movablelimits"]);
-function cleanMath(n){if(n.nodeType===3)return document.createTextNode(n.nodeValue);if(n.nodeType!==1||!allowedMath.has(n.localName))return null;const el=document.createElementNS(ns,n.localName);for(const a of n.attributes)if(attrs.has(a.localName))el.setAttribute(a.localName,a.value);for(const child of n.childNodes){const x=cleanMath(child);if(x)el.append(x);}return el;}
-function staticMath(n){
-  const out=document.createElement(n.type.name==="math_inline"?"span":"div");
-  out.className="static-math "+(n.type.name==="math_inline"?"static-inline":"static-block");
-  try{
-    const f=view.dom.querySelector('[data-mathid="'+CSS.escape(n.attrs.id)+'"] math-field');
-    if(!f)throw new Error("missing");
-    let m=f.getValue("math-ml");
-    if(!m.trim().startsWith("<math"))m='<math xmlns="'+ns+'">'+m+'</math>';
-    const p=new DOMParser().parseFromString(m,"application/xml"),math=cleanMath(p.documentElement);
-    if(!math||math.localName!=="math")throw new Error("MathML");
-    math.setAttribute("display",n.type.name==="math_inline"?"inline":"block");
-    out.append(math);
-  }catch{out.textContent=n.attrs.latex;}
-  return out;
-}
-function printNode(n){
-  if(n.isText){
-    let e=document.createTextNode(n.text);
-    for(const m of n.marks){const wrap=document.createElement({strong:"strong",em:"em",underline:"u",code:"code"}[m.type.name]||"span");wrap.append(e);e=wrap;}
-    return e;
-  }
-  if(n.type.name.startsWith("math_"))return staticMath(n);
-  const tags={paragraph:"p",heading:"h"+n.attrs.level,horizontal_rule:"hr",hard_break:"br",ordered_list:"ol",bullet_list:"ul",list_item:"li",blockquote:"blockquote",code_block:"pre",doc:"div"};
-  const el=document.createElement(tags[n.type.name]||"div");
-  if(n.type.name==="ordered_list")el.start=n.attrs.order;
-  n.forEach(child=>el.append(printNode(child)));
-  if(n.type.name==="paragraph"&&!n.childCount)el.append(document.createElement("br"));
-  return el;
-}
-function preparePrint(){if(!view)return;const dest=document.getElementById("printDocument");dest.replaceChildren(printNode(view.state.doc));}
+function preparePrint(){if(view)renderPrintDocument(view,document.getElementById("printDocument"));}
 
 function setTheme(mode,bg,fg){
   document.body.dataset.theme=mode;

@@ -1,4 +1,214 @@
 (() => {
+  // editor-src/export.js
+  function markedText(node) {
+    let text = node.text || "";
+    for (const mark of node.marks) {
+      switch (mark.type.name) {
+        case "strong":
+          text = "**" + text + "**";
+          break;
+        case "em":
+          text = "*" + text + "*";
+          break;
+        case "underline":
+          text = "<u>" + text + "</u>";
+          break;
+        case "code":
+          text = "`" + text + "`";
+          break;
+      }
+    }
+    return text;
+  }
+  function mathMarkdown(node, incompleteError, block = false) {
+    const latex = node.attrs.latex;
+    if (latex.includes("\\placeholder") || latex.includes("#?")) {
+      throw new Error(incompleteError);
+    }
+    if (!latex.trim()) return "";
+    return block ? "$$\n" + latex + "\n$$" : "$" + latex + "$";
+  }
+  function inlineText(node, incompleteError) {
+    let result = "";
+    node.forEach((child) => {
+      if (child.isText) result += markedText(child);
+      else if (child.type.name === "math_inline") result += mathMarkdown(child, incompleteError);
+      else if (child.type.name === "hard_break") result += "  \n";
+    });
+    return result;
+  }
+  function childrenOf(node) {
+    const children = [];
+    node.forEach((child) => children.push(child));
+    return children;
+  }
+  function markdownNode(node, incompleteError) {
+    const name = node.type.name;
+    switch (name) {
+      case "heading":
+        return "#".repeat(node.attrs.level) + " " + inlineText(node, incompleteError);
+      case "paragraph":
+        return inlineText(node, incompleteError);
+      case "math_block":
+        return mathMarkdown(node, incompleteError, true);
+      case "horizontal_rule":
+        return "---";
+      case "code_block":
+        return "~~~\n" + node.textContent + "\n~~~";
+      case "blockquote":
+        return childrenOf(node).map((child) => markdownNode(child, incompleteError)).join("\n").split("\n").map((line) => "> " + line).join("\n");
+      case "bullet_list":
+      case "ordered_list":
+        return childrenOf(node).map((item, index) => {
+          const prefix = name === "ordered_list" ? node.attrs.order + index + ". " : "- ";
+          return prefix + childrenOf(item).map((child) => markdownNode(child, incompleteError)).join("\n").replace(/\n/g, "\n  ");
+        }).join("\n");
+      default:
+        return node.textContent;
+    }
+  }
+  function serializeMarkdown(doc3, incompleteError) {
+    const blocks = [];
+    doc3.forEach((node) => {
+      const value = markdownNode(node, incompleteError);
+      if (value !== "" || node.type.name === "paragraph") blocks.push(value);
+    });
+    return blocks.join("\n\n") + "\n";
+  }
+  var mathNamespace = "http://www.w3.org/1998/Math/MathML";
+  var mathTags = /* @__PURE__ */ new Set([
+    "math",
+    "mrow",
+    "mi",
+    "mn",
+    "mo",
+    "mtext",
+    "mspace",
+    "mfrac",
+    "msqrt",
+    "mroot",
+    "msup",
+    "msub",
+    "msubsup",
+    "mover",
+    "munder",
+    "munderover",
+    "mtable",
+    "mtr",
+    "mtd",
+    "mfenced",
+    "menclose",
+    "mstyle",
+    "mpadded",
+    "mphantom",
+    "mmultiscripts",
+    "mprescripts",
+    "none",
+    "semantics",
+    "merror"
+  ]);
+  var mathAttributes = /* @__PURE__ */ new Set([
+    "mathvariant",
+    "stretchy",
+    "accent",
+    "accentunder",
+    "mathsize",
+    "columnalign",
+    "rowalign",
+    "displaystyle",
+    "scriptlevel",
+    "linethickness",
+    "fence",
+    "separator",
+    "form",
+    "lspace",
+    "rspace",
+    "notation",
+    "align",
+    "columnspacing",
+    "rowspacing",
+    "width",
+    "height",
+    "depth",
+    "movablelimits"
+  ]);
+  function cleanMath(node) {
+    if (node.nodeType === 3) return document.createTextNode(node.nodeValue);
+    if (node.nodeType !== 1 || !mathTags.has(node.localName)) return null;
+    const result = document.createElementNS(mathNamespace, node.localName);
+    for (const attr of node.attributes) {
+      if (mathAttributes.has(attr.localName)) result.setAttribute(attr.localName, attr.value);
+    }
+    for (const child of node.childNodes) {
+      const safeChild = cleanMath(child);
+      if (safeChild) result.append(safeChild);
+    }
+    return result;
+  }
+  function staticMath(node, viewDom) {
+    const inline = node.type.name === "math_inline";
+    const result = document.createElement(inline ? "span" : "div");
+    result.className = "static-math " + (inline ? "static-inline" : "static-block");
+    try {
+      const field = viewDom.querySelector('[data-mathid="' + CSS.escape(node.attrs.id) + '"] math-field');
+      if (!field) throw new Error("Missing math field");
+      let source = field.getValue("math-ml");
+      if (!source.trim().startsWith("<math")) source = '<math xmlns="' + mathNamespace + '">' + source + "</math>";
+      const parsed = new DOMParser().parseFromString(source, "application/xml");
+      const math = cleanMath(parsed.documentElement);
+      if (!math || math.localName !== "math") throw new Error("Invalid MathML");
+      math.setAttribute("display", inline ? "inline" : "block");
+      result.append(math);
+    } catch {
+      result.textContent = node.attrs.latex;
+    }
+    return result;
+  }
+  function printNode(node, viewDom) {
+    if (node.isText) {
+      let result2 = document.createTextNode(node.text);
+      for (const mark of node.marks) {
+        const holder = document.createElement({ strong: "strong", em: "em", underline: "u", code: "code" }[mark.type.name] || "span");
+        holder.append(result2);
+        result2 = holder;
+      }
+      return result2;
+    }
+    if (node.type.name.startsWith("math_")) return staticMath(node, viewDom);
+    const tags = {
+      paragraph: "p",
+      heading: "h" + node.attrs.level,
+      horizontal_rule: "hr",
+      hard_break: "br",
+      ordered_list: "ol",
+      bullet_list: "ul",
+      list_item: "li",
+      blockquote: "blockquote",
+      code_block: "pre",
+      doc: "div"
+    };
+    const result = document.createElement(tags[node.type.name] || "div");
+    if (node.type.name === "ordered_list") result.start = node.attrs.order;
+    node.forEach((child) => result.append(printNode(child, viewDom)));
+    if (node.type.name === "paragraph" && !node.childCount) result.append(document.createElement("br"));
+    return result;
+  }
+  function renderPrintDocument(view2, destination) {
+    destination.replaceChildren(printNode(view2.state.doc, view2.dom));
+  }
+
+  // editor-src/palette.js
+  var groups = {
+    "Base": [["frac", "\\frac{#?}{#?}", "Frazione", "Fraction"], ["\u221A", "\\sqrt{#?}", "Radice quadrata", "Square root"], ["\u207F\u221A", "\\sqrt[#?]{#?}", "Radice n-esima", "n-th root"], ["x\u207F", "#?^{#?}", "Potenza", "Power"], ["x\u2099", "#?_{#?}", "Pedice", "Subscript"], ["\xB1", "\\pm", "Pi\xF9 o meno", "Plus-minus"], ["\xD7", "\\times", "Moltiplicazione", "Multiply"], ["\xF7", "\\div", "Divisione", "Divide"], ["\xB7", "\\cdot", "Prodotto", "Dot product"], ["( )", "\\left(#?\\right)", "Parentesi", "Parentheses"], ["[ ]", "\\left[#?\\right]", "Quadre", "Brackets"], ["|x|", "\\left|#?\\right|", "Valore assoluto", "Absolute value"], ["\u221E", "\\infty", "Infinito", "Infinity"], ["\u03C0", "\\pi", "Pi greco", "Pi"], ["\u2264", "\\le", "Minore uguale", "Less or equal"], ["\u2265", "\\ge", "Maggiore uguale", "Greater or equal"], ["\u2260", "\\ne", "Diverso", "Not equal"], ["\u2248", "\\approx", "Approssimativamente", "Approximately"], ["\u2026", "\\ldots", "Puntini", "Ellipsis"]],
+    "Analisi": [["lim", "\\lim_{#?\\to #?}#?", "Limite", "Limit"], ["lim\u207A", "\\lim_{#?\\to #?^+}#?", "Limite destro", "Right limit"], ["lim\u207B", "\\lim_{#?\\to #?^-}#?", "Limite sinistro", "Left limit"], ["x\u2192\u221E", "\\lim_{x\\to\\infty}#?", "Limite infinito", "Limit to infinity"], ["f\u2032", "f'\\left(#?\\right)", "Derivata prima", "First derivative"], ["f\u2033", "f''\\left(#?\\right)", "Derivata seconda", "Second derivative"], ["d/dx", "\\frac{d}{dx}#?", "Derivata", "Derivative"], ["dy/dx", "\\frac{dy}{dx}", "Derivata di y", "Derivative of y"], ["\u2202", "\\frac{\\partial #?}{\\partial #?}", "Derivata parziale", "Partial derivative"], ["\u222B", "\\int #?\\,dx", "Integrale", "Integral"], ["\u222B\u1D47\u2090", "\\int_{#?}^{#?}#?\\,dx", "Integrale definito", "Definite integral"], ["\u222C", "\\iint #?\\,dA", "Integrale doppio", "Double integral"], ["[F]", "\\left[#?\\right]_{#?}^{#?}", "Estremi primitiva", "Evaluation bar"], ["\u03A3", "\\sum_{#?}^{#?}#?", "Sommatoria", "Summation"], ["\u03A0", "\\prod_{#?}^{#?}#?", "Prodotto", "Product"], ["a\u2099", "a_{#?}", "Successione", "Sequence"], ["\u0394", "\\Delta", "Delta", "Delta"], ["\u2192", "\\to", "Tende a", "Approaches"], ["\u03B5", "\\varepsilon", "Epsilon", "Epsilon"]],
+    "Funzioni": [["sin", "\\sin\\left(#?\\right)", "Seno", "Sine"], ["cos", "\\cos\\left(#?\\right)", "Coseno", "Cosine"], ["tan", "\\tan\\left(#?\\right)", "Tangente", "Tangent"], ["arcsin", "\\arcsin\\left(#?\\right)", "Arcoseno", "Arcsine"], ["arccos", "\\arccos\\left(#?\\right)", "Arcocoseno", "Arccosine"], ["arctan", "\\arctan\\left(#?\\right)", "Arcotangente", "Arctangent"], ["ln", "\\ln\\left(#?\\right)", "Logaritmo naturale", "Natural log"], ["log", "\\log_{#?}\\left(#?\\right)", "Logaritmo", "Logarithm"], ["e\u02E3", "e^{#?}", "Esponenziale", "Exponential"], ["f(x)", "f\\left(#?\\right)", "Funzione", "Function"], ["f\u2218g", "f\\circ g", "Composizione", "Composition"], ["max", "\\max\\left(#?\\right)", "Massimo", "Maximum"], ["min", "\\min\\left(#?\\right)", "Minimo", "Minimum"], ["sup", "\\sup #?", "Estremo superiore", "Supremum"], ["inf", "\\inf #?", "Estremo inferiore", "Infimum"], ["\u230Ax\u230B", "\\lfloor#?\\rfloor", "Parte intera", "Floor"], ["\u2308x\u2309", "\\lceil#?\\rceil", "Arrotondamento superiore", "Ceiling"]],
+    "Insiemi e logica": [["\u2115", "\\mathbb{N}", "Naturali", "Naturals"], ["\u2124", "\\mathbb{Z}", "Interi", "Integers"], ["\u211A", "\\mathbb{Q}", "Razionali", "Rationals"], ["\u211D", "\\mathbb{R}", "Reali", "Reals"], ["\u2102", "\\mathbb{C}", "Complessi", "Complex"], ["\u2208", "\\in", "Appartiene", "Element of"], ["\u2209", "\\notin", "Non appartiene", "Not element of"], ["\u2282", "\\subset", "Sottoinsieme", "Subset"], ["\u2286", "\\subseteq", "Sottoinsieme uguale", "Subset or equal"], ["\u222A", "\\cup", "Unione", "Union"], ["\u2229", "\\cap", "Intersezione", "Intersection"], ["\u2205", "\\varnothing", "Insieme vuoto", "Empty set"], ["\\", "\\setminus", "Differenza", "Set difference"], ["\u2200", "\\forall", "Per ogni", "For all"], ["\u2203", "\\exists", "Esiste", "Exists"], ["\xAC", "\\neg", "Negazione", "Not"], ["\u2227", "\\land", "AND", "AND"], ["\u2228", "\\lor", "OR", "OR"], ["\u21D2", "\\Rightarrow", "Implica", "Implies"], ["\u21D4", "\\Leftrightarrow", "Se e solo se", "If and only if"], ["\u2194", "\\leftrightarrow", "Doppia freccia", "Double arrow"], ["\u2295", "\\oplus", "XOR", "XOR"], ["{ }", "\\left\\{#?\\right\\}", "Insieme", "Set braces"]],
+    "Matrici e sistemi": [["2\xD72", "\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}", "Matrice 2 \xD7 2", "2 \xD7 2 Matrix"], ["3\xD73", "\\begin{pmatrix}#?&#?&#?\\\\#?&#?&#?\\\\#?&#?&#?\\end{pmatrix}", "Matrice 3 \xD7 3", "3 \xD7 3 Matrix"], ["det", "\\begin{vmatrix}#?&#?\\\\#?&#?\\end{vmatrix}", "Determinante", "Determinant"], ["casi", "\\begin{cases}#?&#?\\\\#?&#?\\end{cases}", "Funzione a tratti / sistema", "Piecewise / system"], ["v\u20D7", "\\vec{#?}", "Vettore", "Vector"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma", "Norm"], ["A\u1D40", "#?^{T}", "Trasposta", "Transpose"], ["A\u207B\xB9", "#?^{-1}", "Inversa", "Inverse"], ["n!", "#?!", "Fattoriale", "Factorial"], ["n k", "\\binom{#?}{#?}", "Coefficiente binomiale", "Binomial"], ["mod", "\\bmod", "Modulo", "Modulo"], ["O(n)", "O\\left(#?\\right)", "Complessit\xE0", "Big-O"]],
+    "Greco": [["\u03B1", "\\alpha", "Alfa", "Alpha"], ["\u03B2", "\\beta", "Beta", "Beta"], ["\u03B3", "\\gamma", "Gamma", "Gamma"], ["\u03B4", "\\delta", "Delta", "Delta"], ["\u03B5", "\\epsilon", "Epsilon", "Epsilon"], ["\u03B6", "\\zeta", "Zeta", "Zeta"], ["\u03B7", "\\eta", "Eta", "Eta"], ["\u03B8", "\\theta", "Theta", "Theta"], ["\u03B9", "\\iota", "Iota", "Iota"], ["\u03BA", "\\kappa", "Kappa", "Kappa"], ["\u03BB", "\\lambda", "Lambda", "Lambda"], ["\u03BC", "\\mu", "Mu", "Mu"], ["\u03BD", "\\nu", "Nu", "Nu"], ["\u03BE", "\\xi", "Xi", "Xi"], ["\u03C0", "\\pi", "Pi", "Pi"], ["\u03C1", "\\rho", "Rho", "Rho"], ["\u03C3", "\\sigma", "Sigma", "Sigma"], ["\u03C4", "\\tau", "Tau", "Tau"], ["\u03C6", "\\phi", "Phi", "Phi"], ["\u03C7", "\\chi", "Chi", "Chi"], ["\u03C8", "\\psi", "Psi", "Psi"], ["\u03C9", "\\omega", "Omega", "Omega"], ["\u0393", "\\Gamma", "Gamma maiuscola", "Capital Gamma"], ["\u0394", "\\Delta", "Delta maiuscola", "Capital Delta"], ["\u0398", "\\Theta", "Theta maiuscola", "Capital Theta"], ["\u039B", "\\Lambda", "Lambda maiuscola", "Capital Lambda"], ["\u03A3", "\\Sigma", "Sigma maiuscola", "Capital Sigma"], ["\u03A6", "\\Phi", "Phi maiuscola", "Capital Phi"], ["\u03A9", "\\Omega", "Omega maiuscola", "Capital Omega"]],
+    "Probabilit\xE0": [["P(A)", "P\\left(#?\\right)", "Probabilit\xE0", "Probability"], ["P(A|B)", "P\\left(#?\\mid#?\\right)", "Probabilit\xE0 condizionata", "Conditional probability"], ["E[X]", "\\mathbb{E}\\left[#?\\right]", "Valore atteso", "Expected value"], ["Var", "\\operatorname{Var}\\left(#?\\right)", "Varianza", "Variance"], ["Cov", "\\operatorname{Cov}\\left(#?,#?\\right)", "Covarianza", "Covariance"], ["x\u0304", "\\bar{x}", "Media campionaria", "Sample mean"], ["\u03C3\xB2", "\\sigma^2", "Varianza", "Variance"], ["n k", "\\binom{#?}{#?}", "Combinazioni", "Combinations"], ["n!", "#?!", "Fattoriale", "Factorial"], ["\u223C", "\\sim", "Distribuito come", "Distributed as"], ["N", "\\mathcal{N}\\left(#?,#?\\right)", "Distribuzione normale", "Normal distribution"], ["P", "\\operatorname{Poisson}\\left(#?\\right)", "Distribuzione di Poisson", "Poisson distribution"]],
+    "Geometria e vettori": [["\u2220", "\\angle", "Angolo", "Angle"], ["\u22A5", "\\perp", "Perpendicolare", "Perpendicular"], ["\u2225", "\\parallel", "Parallelo", "Parallel"], ["\xB0", "^{\\circ}", "Gradi", "Degrees"], ["\u2206", "\\triangle", "Triangolo", "Triangle"], ["v\u20D7", "\\vec{#?}", "Vettore", "Vector"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma", "Norm"], ["\xB7", "\\cdot", "Prodotto scalare", "Dot product"], ["\xD7", "\\times", "Prodotto vettoriale", "Cross product"], ["\u2207", "\\nabla", "Gradiente", "Gradient"], ["\u2207\xB2", "\\nabla^2", "Laplaciano", "Laplacian"], ["\u2202", "\\partial", "Derivata parziale", "Partial derivative"], ["[a,b]", "\\left[#?,#?\\right]", "Intervallo chiuso", "Closed interval"], ["(a,b)", "\\left(#?,#?\\right)", "Intervallo aperto", "Open interval"]]
+  };
+
   // editor-deps/node_modules/orderedmap/dist/index.js
   function OrderedMap(content) {
     this.content = content;
@@ -514,9 +724,9 @@
     /**
     @internal
     */
-    constructor(type, attrs2) {
+    constructor(type, attrs) {
       this.type = type;
-      this.attrs = attrs2;
+      this.attrs = attrs;
     }
     /**
     Given a set of marks, create a new set which contains this one as
@@ -1168,9 +1378,9 @@
     /**
     @internal
     */
-    constructor(type, attrs2, content, marks3 = Mark.none) {
+    constructor(type, attrs, content, marks3 = Mark.none) {
       this.type = type;
-      this.attrs = attrs2;
+      this.attrs = attrs;
       this.marks = marks3;
       this.content = content || Fragment.empty;
     }
@@ -1285,8 +1495,8 @@
     Check whether this node's markup correspond to the given type,
     attributes, and marks.
     */
-    hasMarkup(type, attrs2, marks3) {
-      return this.type == type && compareDeep(this.attrs, attrs2 || type.defaultAttrs || emptyAttrs) && Mark.sameSet(this.marks, marks3 || Mark.none);
+    hasMarkup(type, attrs, marks3) {
+      return this.type == type && compareDeep(this.attrs, attrs || type.defaultAttrs || emptyAttrs) && Mark.sameSet(this.marks, marks3 || Mark.none);
     }
     /**
     Create a new node with the same markup as this node, containing
@@ -1580,8 +1790,8 @@
     /**
     @internal
     */
-    constructor(type, attrs2, content, marks3) {
-      super(type, attrs2, null, marks3);
+    constructor(type, attrs, content, marks3) {
+      super(type, attrs, null, marks3);
       if (!content)
         throw new RangeError("Empty text nodes are not allowed");
       this.text = content;
@@ -1627,13 +1837,13 @@
       str = marks3[i2].type.name + "(" + str + ")";
     return str;
   }
-  function checkAttrs(attrs2, values, type, name) {
+  function checkAttrs(attrs, values, type, name) {
     for (let attr in values)
-      if (!(attr in attrs2))
+      if (!(attr in attrs))
         throw new RangeError(`Unsupported attribute ${attr} for ${type} of type ${name}`);
-    for (let attr in attrs2) {
-      if (attrs2[attr].validate)
-        attrs2[attr].validate(values[attr]);
+    for (let attr in attrs) {
+      if (attrs[attr].validate)
+        attrs[attr].validate(values[attr]);
     }
   }
   var ContentMatch = class _ContentMatch {
@@ -2038,20 +2248,20 @@
         stream.err("Only non-generatable nodes (" + nodes3.join(", ") + ") in a required position (see https://prosemirror.net/docs/guide/#generatable)");
     }
   }
-  function defaultAttrs(attrs2) {
+  function defaultAttrs(attrs) {
     let defaults = /* @__PURE__ */ Object.create(null);
-    for (let attrName in attrs2) {
-      let attr = attrs2[attrName];
+    for (let attrName in attrs) {
+      let attr = attrs[attrName];
       if (!attr.hasDefault)
         return null;
       defaults[attrName] = attr.default;
     }
     return defaults;
   }
-  function computeAttrs(attrs2, value) {
+  function computeAttrs(attrs, value) {
     let built = /* @__PURE__ */ Object.create(null);
-    for (let name in attrs2) {
-      let attr = attrs2[name];
+    for (let name in attrs) {
+      let attr = attrs[name];
       let given = value && value[name];
       if (given === void 0) {
         if (attr.hasDefault)
@@ -2065,11 +2275,11 @@
     }
     return built;
   }
-  function initAttrs(typeName, attrs2) {
+  function initAttrs(typeName, attrs) {
     let result = /* @__PURE__ */ Object.create(null);
-    if (attrs2)
-      for (let name in attrs2)
-        result[name] = new Attribute(typeName, name, attrs2[name]);
+    if (attrs)
+      for (let name in attrs)
+        result[name] = new Attribute(typeName, name, attrs[name]);
     return result;
   }
   var NodeType = class _NodeType {
@@ -2147,11 +2357,11 @@
     /**
     @internal
     */
-    computeAttrs(attrs2) {
-      if (!attrs2 && this.defaultAttrs)
+    computeAttrs(attrs) {
+      if (!attrs && this.defaultAttrs)
         return this.defaultAttrs;
       else
-        return computeAttrs(this.attrs, attrs2);
+        return computeAttrs(this.attrs, attrs);
     }
     /**
     Create a `Node` of this type. The given attributes are
@@ -2161,20 +2371,20 @@
     `null`. Similarly `marks` may be `null` to default to the empty
     set of marks.
     */
-    create(attrs2 = null, content, marks3) {
+    create(attrs = null, content, marks3) {
       if (this.isText)
         throw new Error("NodeType.create can't construct text nodes");
-      return new Node(this, this.computeAttrs(attrs2), Fragment.from(content), Mark.setFrom(marks3));
+      return new Node(this, this.computeAttrs(attrs), Fragment.from(content), Mark.setFrom(marks3));
     }
     /**
     Like [`create`](https://prosemirror.net/docs/ref/#model.NodeType.create), but check the given content
     against the node type's content restrictions, and throw an error
     if it doesn't match.
     */
-    createChecked(attrs2 = null, content, marks3) {
+    createChecked(attrs = null, content, marks3) {
       content = Fragment.from(content);
       this.checkContent(content);
-      return new Node(this, this.computeAttrs(attrs2), content, Mark.setFrom(marks3));
+      return new Node(this, this.computeAttrs(attrs), content, Mark.setFrom(marks3));
     }
     /**
     Like [`create`](https://prosemirror.net/docs/ref/#model.NodeType.create), but see if it is
@@ -2184,8 +2394,8 @@
     always be created, this will always succeed if you pass null or
     `Fragment.empty` as content.
     */
-    createAndFill(attrs2 = null, content, marks3) {
-      attrs2 = this.computeAttrs(attrs2);
+    createAndFill(attrs = null, content, marks3) {
+      attrs = this.computeAttrs(attrs);
       content = Fragment.from(content);
       if (content.size) {
         let before = this.contentMatch.fillBefore(content);
@@ -2197,7 +2407,7 @@
       let after = matched && matched.fillBefore(Fragment.empty, true);
       if (!after)
         return null;
-      return new Node(this, attrs2, content.append(after), Mark.setFrom(marks3));
+      return new Node(this, attrs, content.append(after), Mark.setFrom(marks3));
     }
     /**
     Returns true if the given fragment is valid content for this node
@@ -2224,7 +2434,7 @@
     /**
     @internal no longer useful, but called by old prosemirror-view versions
     */
-    checkAttrs(attrs2) {
+    checkAttrs(attrs) {
     }
     /**
     Check whether the given mark type is allowed in this node.
@@ -2329,10 +2539,10 @@
     containing only some of the mark's attributes. The others, if
     they have defaults, will be added.
     */
-    create(attrs2 = null) {
-      if (!attrs2 && this.instance)
+    create(attrs = null) {
+      if (!attrs && this.instance)
         return this.instance;
-      return new Mark(this, computeAttrs(this.attrs, attrs2));
+      return new Mark(this, computeAttrs(this.attrs, attrs));
     }
     /**
     @internal
@@ -2413,14 +2623,14 @@
     `content` may be a `Fragment`, `null`, a `Node`, or an array of
     nodes.
     */
-    node(type, attrs2 = null, content, marks3) {
+    node(type, attrs = null, content, marks3) {
       if (typeof type == "string")
         type = this.nodeType(type);
       else if (!(type instanceof NodeType))
         throw new RangeError("Invalid node type: " + type);
       else if (type.schema != this)
         throw new RangeError("Node type from different schema used (" + type.name + ")");
-      return type.createChecked(attrs2, content, marks3);
+      return type.createChecked(attrs, content, marks3);
     }
     /**
     Create a text node in the schema. Empty text nodes are not
@@ -2433,10 +2643,10 @@
     /**
     Create a mark with the given type and attributes.
     */
-    mark(type, attrs2) {
+    mark(type, attrs) {
       if (typeof type == "string")
         type = this.marks[type];
-      return type.create(attrs2);
+      return type.create(attrs);
     }
     /**
     @internal
@@ -2654,9 +2864,9 @@
     return type && type.whitespace == "pre" ? OPT_PRESERVE_WS | OPT_PRESERVE_WS_FULL : base2 & ~OPT_OPEN_LEFT;
   }
   var NodeContext = class {
-    constructor(type, attrs2, marks3, solid, match, options) {
+    constructor(type, attrs, marks3, solid, match, options) {
       this.type = type;
-      this.attrs = attrs2;
+      this.attrs = attrs;
       this.marks = marks3;
       this.solid = solid;
       this.options = options;
@@ -2958,14 +3168,14 @@
     }
     // Try to start a node of the given type, adjusting the context when
     // necessary.
-    enter(type, attrs2, marks3, preserveWS) {
-      let innerMarks = this.findPlace(type.create(attrs2), marks3, false);
+    enter(type, attrs, marks3, preserveWS) {
+      let innerMarks = this.findPlace(type.create(attrs), marks3, false);
       if (innerMarks)
-        innerMarks = this.enterInner(type, attrs2, marks3, true, preserveWS);
+        innerMarks = this.enterInner(type, attrs, marks3, true, preserveWS);
       return innerMarks;
     }
     // Open a node of the given type
-    enterInner(type, attrs2, marks3, solid = false, preserveWS) {
+    enterInner(type, attrs, marks3, solid = false, preserveWS) {
       this.closeExtra();
       let top = this.top;
       top.match = top.match && top.match.matchType(type);
@@ -2980,7 +3190,7 @@
         }
         return true;
       });
-      this.nodes.push(new NodeContext(type, attrs2, applyMarks, solid, null, options));
+      this.nodes.push(new NodeContext(type, attrs, applyMarks, solid, null, options));
       this.open++;
       return marks3;
     }
@@ -3274,13 +3484,13 @@
     return options.document || window.document;
   }
   var suspiciousAttributeCache = /* @__PURE__ */ new WeakMap();
-  function suspiciousAttributes(attrs2) {
-    let value = suspiciousAttributeCache.get(attrs2);
+  function suspiciousAttributes(attrs) {
+    let value = suspiciousAttributeCache.get(attrs);
     if (value === void 0)
-      suspiciousAttributeCache.set(attrs2, value = suspiciousAttributesInner(attrs2));
+      suspiciousAttributeCache.set(attrs, value = suspiciousAttributesInner(attrs));
     return value;
   }
-  function suspiciousAttributesInner(attrs2) {
+  function suspiciousAttributesInner(attrs) {
     let result = null;
     function scan(value) {
       if (value && typeof value == "object") {
@@ -3299,7 +3509,7 @@
         }
       }
     }
-    scan(attrs2);
+    scan(attrs);
     return result;
   }
   function renderSpec(doc3, structure, xmlNS, blockArraysIn) {
@@ -3319,18 +3529,18 @@
     }
     let contentDOM;
     let dom = xmlNS ? doc3.createElementNS(xmlNS, tagName) : doc3.createElement(tagName);
-    let attrs2 = structure[1], start = 1;
-    if (attrs2 && typeof attrs2 == "object" && attrs2.nodeType == null && !Array.isArray(attrs2)) {
+    let attrs = structure[1], start = 1;
+    if (attrs && typeof attrs == "object" && attrs.nodeType == null && !Array.isArray(attrs)) {
       start = 2;
-      for (let name in attrs2)
-        if (attrs2[name] != null) {
+      for (let name in attrs)
+        if (attrs[name] != null) {
           let space2 = name.indexOf(" ");
           if (space2 > 0)
-            dom.setAttributeNS(name.slice(0, space2), name.slice(space2 + 1), attrs2[name]);
+            dom.setAttributeNS(name.slice(0, space2), name.slice(space2 + 1), attrs[name]);
           else if (name == "style" && dom.style)
-            dom.style.cssText = attrs2[name];
+            dom.style.cssText = attrs[name];
           else
-            dom.setAttribute(name, attrs2[name]);
+            dom.setAttribute(name, attrs[name]);
         }
     }
     for (let i2 = start; i2 < structure.length; i2++) {
@@ -4385,12 +4595,12 @@
       }
     tr.step(new ReplaceAroundStep(start, end, gapStart, gapEnd, new Slice(before.append(after), openStart, openEnd), before.size - openStart, true));
   }
-  function findWrapping(range, nodeType, attrs2 = null, innerRange = range) {
+  function findWrapping(range, nodeType, attrs = null, innerRange = range) {
     let around = findWrappingOutside(range, nodeType);
     let inner = around && findWrappingInside(innerRange, nodeType);
     if (!inner)
       return null;
-    return around.map(withAttrs).concat({ type: nodeType, attrs: attrs2 }).concat(inner.map(withAttrs));
+    return around.map(withAttrs).concat({ type: nodeType, attrs }).concat(inner.map(withAttrs));
   }
   function withAttrs(type) {
     return { type, attrs: null };
@@ -4430,12 +4640,12 @@
     let start = range.start, end = range.end;
     tr.step(new ReplaceAroundStep(start, end, start, end, new Slice(content, 0, 0), wrappers.length, true));
   }
-  function setBlockType(tr, from2, to, type, attrs2) {
+  function setBlockType(tr, from2, to, type, attrs) {
     if (!type.isTextblock)
       throw new RangeError("Type given to setBlockType should be a textblock");
     let mapFrom = tr.steps.length;
     tr.doc.nodesBetween(from2, to, (node, pos) => {
-      let attrsHere = typeof attrs2 == "function" ? attrs2(node) : attrs2;
+      let attrsHere = typeof attrs == "function" ? attrs(node) : attrs;
       if (node.isTextblock && !node.hasMarkup(type, attrsHere) && canChangeType(tr.doc, tr.mapping.slice(mapFrom).map(pos), type)) {
         let convertNewlines = null;
         if (type.schema.linebreakReplacement) {
@@ -4480,13 +4690,13 @@
     let $pos = doc3.resolve(pos), index = $pos.index();
     return $pos.parent.canReplaceWith(index, index + 1, type);
   }
-  function setNodeMarkup(tr, pos, type, attrs2, marks3) {
+  function setNodeMarkup(tr, pos, type, attrs, marks3) {
     let node = tr.doc.nodeAt(pos);
     if (!node)
       throw new RangeError("No node at given position");
     if (!type)
       type = node.type;
-    let newNode = type.create(attrs2, null, marks3 || node.marks);
+    let newNode = type.create(attrs, null, marks3 || node.marks);
     if (node.isLeaf)
       return tr.replaceWith(pos, pos + node.nodeSize, newNode);
     if (!type.validContent(node.content))
@@ -4822,10 +5032,10 @@
       }
       return $to;
     }
-    openFrontierNode(type, attrs2 = null, content) {
+    openFrontierNode(type, attrs = null, content) {
       let top = this.frontier[this.depth];
       top.match = top.match.matchType(type);
-      this.placed = addToFragment(this.placed, this.depth, Fragment.from(type.create(attrs2, content)));
+      this.placed = addToFragment(this.placed, this.depth, Fragment.from(type.create(attrs, content)));
       this.frontier.push({ type, match: type.contentMatch });
     }
     closeFrontierNode() {
@@ -5029,12 +5239,12 @@
       let node = doc3.nodeAt(this.pos);
       if (!node)
         return StepResult.fail("No node at attribute step's position");
-      let attrs2 = /* @__PURE__ */ Object.create(null);
+      let attrs = /* @__PURE__ */ Object.create(null);
       for (let name in node.attrs)
-        attrs2[name] = node.attrs[name];
-      attrs2[this.attr] = this.value;
+        attrs[name] = node.attrs[name];
+      attrs[this.attr] = this.value;
       try {
-        node = node.type.create(attrs2, null, node.marks);
+        node = node.type.create(attrs, null, node.marks);
       } catch (e) {
         if (!(e instanceof ValidationError))
           throw e;
@@ -5072,12 +5282,12 @@
       this.value = value;
     }
     apply(doc3) {
-      let attrs2 = /* @__PURE__ */ Object.create(null);
+      let attrs = /* @__PURE__ */ Object.create(null);
       for (let name in doc3.attrs)
-        attrs2[name] = doc3.attrs[name];
-      attrs2[this.attr] = this.value;
+        attrs[name] = doc3.attrs[name];
+      attrs[this.attr] = this.value;
       try {
-        doc3 = doc3.type.create(attrs2, doc3.content, doc3.marks);
+        doc3 = doc3.type.create(attrs, doc3.content, doc3.marks);
       } catch (e) {
         if (!(e instanceof ValidationError))
           throw e;
@@ -5290,16 +5500,16 @@
     Set the type of all textblocks (partly) between `from` and `to` to
     the given node type with the given attributes.
     */
-    setBlockType(from2, to = from2, type, attrs2 = null) {
-      setBlockType(this, from2, to, type, attrs2);
+    setBlockType(from2, to = from2, type, attrs = null) {
+      setBlockType(this, from2, to, type, attrs);
       return this;
     }
     /**
     Change the type, attributes, and/or marks of the node at `pos`.
     When `type` isn't given, the existing node type is preserved,
     */
-    setNodeMarkup(pos, type, attrs2 = null, marks3) {
-      setNodeMarkup(this, pos, type, attrs2, marks3);
+    setNodeMarkup(pos, type, attrs = null, marks3) {
+      setNodeMarkup(this, pos, type, attrs, marks3);
       return this;
     }
     /**
@@ -6310,6 +6520,155 @@
     */
     getState(state) {
       return state[this.key];
+    }
+  };
+
+  // editor-src/transfer.js
+  var mime = "application/x-neromath-tool";
+  var moveMime = "application/x-neromath-move";
+  function parseTool(dt) {
+    try {
+      let obj = JSON.parse(dt.getData(mime) || "null");
+      if (!obj || !["symbol", "math-block", "heading", "exercise", "rule", "paragraph"].includes(obj.kind)) return null;
+      if (obj.kind === "symbol" && typeof obj.latex !== "string") return null;
+      if (obj.latex && obj.latex.length > 16e3) return null;
+      return obj;
+    } catch {
+      return null;
+    }
+  }
+
+  // editor-src/math-view.js
+  var MathView = class {
+    constructor(node, v, getPos, actions) {
+      this.node = node;
+      this.view = v;
+      this.getPos = getPos;
+      this.actions = actions;
+      this.dom = document.createElement(node.type.name === "math_inline" ? "span" : "div");
+      this.dom.className = "math-node " + (node.type.name === "math_inline" ? "inline-math" : "block-math");
+      this.dom.contentEditable = "false";
+      this.dom.dataset.mathid = node.attrs.id;
+      this.field = document.createElement("math-field");
+      this.field.mathVirtualKeyboardPolicy = "manual";
+      this.field.setAttribute("aria-label", actions.translate().mathAria);
+      this.field.value = node.attrs.latex || "";
+      this.grip = document.createElement("span");
+      this.grip.className = "math-grip";
+      this.grip.textContent = "\u283F";
+      this.grip.title = actions.translate().dragGrip;
+      this.grip.draggable = true;
+      this.dom.append(this.grip, this.field);
+      this.field.addEventListener("focusin", () => {
+        this.actions.activate(this);
+      });
+      this.field.addEventListener("input", () => {
+        let p;
+        try {
+          p = this.getPos();
+        } catch {
+          return;
+        }
+        if (typeof p !== "number") return;
+        const current = v.state.doc.nodeAt(p);
+        if (!current || current.type !== this.node.type) return;
+        const value = this.field.value;
+        if (current.attrs.latex !== value && value.length <= 16e3) v.dispatch(v.state.tr.setNodeMarkup(p, null, { ...current.attrs, latex: value }));
+      });
+      this.field.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          this.leave();
+        }
+      });
+      this.field.addEventListener("move-out", (e) => {
+        const direction = e.detail?.direction;
+        if (["forward", "right", "backward", "left"].includes(direction)) {
+          e.preventDefault();
+          this.leave(direction === "backward" || direction === "left" ? "backward" : "forward");
+        }
+      });
+      this.grip.addEventListener("dragstart", (e) => {
+        let p;
+        try {
+          p = this.getPos();
+        } catch {
+          return;
+        }
+        e.dataTransfer.setData(moveMime, JSON.stringify({ id: this.node.attrs.id, pos: p }));
+        e.dataTransfer.effectAllowed = "move";
+        e.stopPropagation();
+      });
+      this.dom.addEventListener("dragover", (e) => {
+        if ([...e.dataTransfer.types].includes(mime)) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = "copy";
+        }
+      });
+      this.dom.addEventListener("drop", (e) => {
+        const x = parseTool(e.dataTransfer);
+        if (x?.kind === "symbol") {
+          e.preventDefault();
+          e.stopPropagation();
+          this.field.focus();
+          this.field.insert(x.latex, { selectionMode: "placeholder" });
+        }
+      });
+    }
+    update(node) {
+      if (node.type !== this.node.type) return false;
+      this.node = node;
+      this.dom.dataset.mathid = node.attrs.id;
+      if (this.field.value !== node.attrs.latex) this.field.setValue(node.attrs.latex, { silenceNotifications: true });
+      return true;
+    }
+    selectNode() {
+      this.dom.classList.add("ProseMirror-selectednode");
+    }
+    deselectNode() {
+      this.dom.classList.remove("ProseMirror-selectednode");
+    }
+    stopEvent(e) {
+      return e.target === this.field || this.field.contains(e.target) || e.composedPath?.().includes(this.field) || e.target === this.grip;
+    }
+    ignoreMutation() {
+      return true;
+    }
+    destroy() {
+      this.actions.deactivate(this);
+    }
+    // Move to an actual text cursor at either equation boundary. An inline equation
+    // occupies exactly one ProseMirror atom; its internal MathLive caret is separate.
+    leave(direction = "forward") {
+      let pos;
+      try {
+        pos = this.getPos();
+      } catch {
+        return;
+      }
+      if (typeof pos !== "number") return;
+      this.actions.deactivate(this);
+      const tr = this.view.state.tr;
+      const backward = direction === "backward";
+      const boundary = backward ? pos : pos + this.node.nodeSize;
+      const $boundary = tr.doc.resolve(boundary);
+      if ($boundary.parent.inlineContent) {
+        tr.setSelection(TextSelection.create(tr.doc, boundary));
+      } else {
+        const adjacent = backward ? $boundary.nodeBefore : $boundary.nodeAfter;
+        if (adjacent?.isTextblock) {
+          tr.setSelection(Selection.near($boundary, backward ? -1 : 1));
+        } else if ($boundary.parent.canReplaceWith($boundary.index(), $boundary.index(), tr.doc.type.schema.nodes.paragraph)) {
+          tr.insert(boundary, tr.doc.type.schema.nodes.paragraph.create());
+          tr.setSelection(TextSelection.create(tr.doc, boundary + 1));
+        } else {
+          tr.setSelection(Selection.near($boundary, backward ? -1 : 1));
+        }
+      }
+      this.view.dispatch(tr.scrollIntoView());
+      this.view.focus();
     }
   };
 
@@ -7837,13 +8196,13 @@
       return noDeco;
     let top = needsWrap ? noDeco[0] : new OuterDecoLevel(), result = [top];
     for (let i2 = 0; i2 < outerDeco.length; i2++) {
-      let attrs2 = outerDeco[i2].type.attrs;
-      if (!attrs2)
+      let attrs = outerDeco[i2].type.attrs;
+      if (!attrs)
         continue;
-      if (attrs2.nodeName)
-        result.push(top = new OuterDecoLevel(attrs2.nodeName));
-      for (let name in attrs2) {
-        let val = attrs2[name];
+      if (attrs.nodeName)
+        result.push(top = new OuterDecoLevel(attrs.nodeName));
+      for (let name in attrs) {
+        let val = attrs[name];
         if (val == null)
           continue;
         if (needsWrap && result.length == 1)
@@ -10293,8 +10652,8 @@
     }
   };
   var InlineType = class _InlineType {
-    constructor(attrs2, spec) {
-      this.attrs = attrs2;
+    constructor(attrs, spec) {
+      this.attrs = attrs;
       this.spec = spec || noSpec;
     }
     map(mapping, span, offset, oldOffset) {
@@ -10315,8 +10674,8 @@
     }
   };
   var NodeType2 = class _NodeType {
-    constructor(attrs2, spec) {
-      this.attrs = attrs2;
+    constructor(attrs, spec) {
+      this.attrs = attrs;
       this.spec = spec || noSpec;
     }
     map(mapping, span, offset, oldOffset) {
@@ -10380,16 +10739,16 @@
     Creates an inline decoration, which adds the given attributes to
     each inline node between `from` and `to`.
     */
-    static inline(from2, to, attrs2, spec) {
-      return new _Decoration(from2, to, new InlineType(attrs2, spec));
+    static inline(from2, to, attrs, spec) {
+      return new _Decoration(from2, to, new InlineType(attrs, spec));
     }
     /**
     Creates a node decoration. `from` and `to` should point precisely
     before and after a node in the document. That node, and only that
     node, will receive the given attributes.
     */
-    static node(from2, to, attrs2, spec) {
-      return new _Decoration(from2, to, new NodeType2(attrs2, spec));
+    static node(from2, to, attrs, spec) {
+      return new _Decoration(from2, to, new NodeType2(attrs, spec));
     }
     /**
     The spec provided when creating this decoration. Can be useful
@@ -11889,25 +12248,25 @@
       this.updateState(this.state.apply(tr));
   };
   function computeDocDeco(view2) {
-    let attrs2 = /* @__PURE__ */ Object.create(null);
-    attrs2.class = "ProseMirror";
-    attrs2.contenteditable = String(view2.editable);
+    let attrs = /* @__PURE__ */ Object.create(null);
+    attrs.class = "ProseMirror";
+    attrs.contenteditable = String(view2.editable);
     view2.someProp("attributes", (value) => {
       if (typeof value == "function")
         value = value(view2.state);
       if (value)
         for (let attr in value) {
           if (attr == "class")
-            attrs2.class += " " + value[attr];
+            attrs.class += " " + value[attr];
           else if (attr == "style")
-            attrs2.style = (attrs2.style ? attrs2.style + ";" : "") + value[attr];
-          else if (!attrs2[attr] && attr != "contenteditable" && attr != "nodeName")
-            attrs2[attr] = String(value[attr]);
+            attrs.style = (attrs.style ? attrs.style + ";" : "") + value[attr];
+          else if (!attrs[attr] && attr != "contenteditable" && attr != "nodeName")
+            attrs[attr] = String(value[attr]);
         }
     });
-    if (!attrs2.translate)
-      attrs2.translate = "no";
-    return [Decoration.node(0, view2.state.doc.content.size, attrs2)];
+    if (!attrs.translate)
+      attrs.translate = "no";
+    return [Decoration.node(0, view2.state.doc.content.size, attrs)];
   }
   function updateCursorWrapper(view2) {
     if (view2.markCursor) {
@@ -12194,21 +12553,21 @@
       list_item: add(listItem, { content: itemContent })
     });
   }
-  function wrapInList(listType, attrs2 = null) {
+  function wrapInList(listType, attrs = null) {
     return function(state, dispatch) {
       let { $from, $to } = state.selection;
       let range = $from.blockRange($to);
       if (!range)
         return false;
       let tr = dispatch ? state.tr : null;
-      if (!wrapRangeInList(tr, range, listType, attrs2))
+      if (!wrapRangeInList(tr, range, listType, attrs))
         return false;
       if (dispatch)
         dispatch(tr.scrollIntoView());
       return true;
     };
   }
-  function wrapRangeInList(tr, range, listType, attrs2 = null) {
+  function wrapRangeInList(tr, range, listType, attrs = null) {
     let doJoin = false, outerRange = range, doc3 = range.$from.doc;
     if (range.depth >= 2 && range.$from.node(range.depth - 1).type.compatibleContent(listType) && range.startIndex == 0) {
       if (range.$from.index(range.depth - 1) == 0)
@@ -12219,7 +12578,7 @@
         range = new NodeRange(range.$from, doc3.resolve(range.$to.end(range.depth)), range.depth);
       doJoin = true;
     }
-    let wrap2 = findWrapping(outerRange, listType, attrs2, range);
+    let wrap2 = findWrapping(outerRange, listType, attrs, range);
     if (!wrap2)
       return false;
     if (tr)
@@ -12723,7 +13082,7 @@
   }
   var selectTextblockStart = selectTextblockSide(-1);
   var selectTextblockEnd = selectTextblockSide(1);
-  function setBlockType2(nodeType, attrs2 = null) {
+  function setBlockType2(nodeType, attrs = null) {
     return function(state, dispatch) {
       let applicable = false;
       for (let i2 = 0; i2 < state.selection.ranges.length && !applicable; i2++) {
@@ -12731,7 +13090,7 @@
         state.doc.nodesBetween(from2, to, (node, pos) => {
           if (applicable)
             return false;
-          if (!node.isTextblock || node.hasMarkup(nodeType, attrs2))
+          if (!node.isTextblock || node.hasMarkup(nodeType, attrs))
             return;
           if (node.type == nodeType) {
             applicable = true;
@@ -12747,7 +13106,7 @@
         let tr = state.tr;
         for (let i2 = 0; i2 < state.selection.ranges.length; i2++) {
           let { $from: { pos: from2 }, $to: { pos: to } } = state.selection.ranges[i2];
-          tr.setBlockType(from2, to, nodeType, attrs2);
+          tr.setBlockType(from2, to, nodeType, attrs);
         }
         dispatch(tr.scrollIntoView());
       }
@@ -12785,7 +13144,7 @@
     }
     return result;
   }
-  function toggleMark(markType, attrs2 = null, options) {
+  function toggleMark(markType, attrs = null, options) {
     let removeWhenPresent = (options && options.removeWhenPresent) !== false;
     let enterAtoms = (options && options.enterInlineAtoms) !== false;
     let dropSpace = !(options && options.includeWhitespace);
@@ -12798,7 +13157,7 @@
           if (markType.isInSet(state.storedMarks || $cursor.marks()))
             dispatch(state.tr.removeStoredMark(markType));
           else
-            dispatch(state.tr.addStoredMark(markType.create(attrs2)));
+            dispatch(state.tr.addStoredMark(markType.create(attrs)));
         } else {
           let add2, tr = state.tr;
           if (!enterAtoms)
@@ -12828,7 +13187,7 @@
                 from2 += spaceStart;
                 to -= spaceEnd;
               }
-              tr.addMark(from2, to, markType.create(attrs2));
+              tr.addMark(from2, to, markType.create(attrs));
             }
           }
           dispatch(tr.scrollIntoView());
@@ -13611,16 +13970,6 @@
   var redoNoScroll = buildCommand(true, false);
 
   // editor-src/editor.js
-  var groups = {
-    "Base": [["frac", "\\frac{#?}{#?}", "Frazione", "Fraction"], ["\u221A", "\\sqrt{#?}", "Radice quadrata", "Square root"], ["\u207F\u221A", "\\sqrt[#?]{#?}", "Radice n-esima", "n-th root"], ["x\u207F", "#?^{#?}", "Potenza", "Power"], ["x\u2099", "#?_{#?}", "Pedice", "Subscript"], ["\xB1", "\\pm", "Pi\xF9 o meno", "Plus-minus"], ["\xD7", "\\times", "Moltiplicazione", "Multiply"], ["\xF7", "\\div", "Divisione", "Divide"], ["\xB7", "\\cdot", "Prodotto", "Dot product"], ["( )", "\\left(#?\\right)", "Parentesi", "Parentheses"], ["[ ]", "\\left[#?\\right]", "Quadre", "Brackets"], ["|x|", "\\left|#?\\right|", "Valore assoluto", "Absolute value"], ["\u221E", "\\infty", "Infinito", "Infinity"], ["\u03C0", "\\pi", "Pi greco", "Pi"], ["\u2264", "\\le", "Minore uguale", "Less or equal"], ["\u2265", "\\ge", "Maggiore uguale", "Greater or equal"], ["\u2260", "\\ne", "Diverso", "Not equal"], ["\u2248", "\\approx", "Approssimativamente", "Approximately"], ["\u2026", "\\ldots", "Puntini", "Ellipsis"]],
-    "Analisi": [["lim", "\\lim_{#?\\to #?}#?", "Limite", "Limit"], ["lim\u207A", "\\lim_{#?\\to #?^+}#?", "Limite destro", "Right limit"], ["lim\u207B", "\\lim_{#?\\to #?^-}#?", "Limite sinistro", "Left limit"], ["x\u2192\u221E", "\\lim_{x\\to\\infty}#?", "Limite infinito", "Limit to infinity"], ["f\u2032", "f'\\left(#?\\right)", "Derivata prima", "First derivative"], ["f\u2033", "f''\\left(#?\\right)", "Derivata seconda", "Second derivative"], ["d/dx", "\\frac{d}{dx}#?", "Derivata", "Derivative"], ["dy/dx", "\\frac{dy}{dx}", "Derivata di y", "Derivative of y"], ["\u2202", "\\frac{\\partial #?}{\\partial #?}", "Derivata parziale", "Partial derivative"], ["\u222B", "\\int #?\\,dx", "Integrale", "Integral"], ["\u222B\u1D47\u2090", "\\int_{#?}^{#?}#?\\,dx", "Integrale definito", "Definite integral"], ["\u222C", "\\iint #?\\,dA", "Integrale doppio", "Double integral"], ["[F]", "\\left[#?\\right]_{#?}^{#?}", "Estremi primitiva", "Evaluation bar"], ["\u03A3", "\\sum_{#?}^{#?}#?", "Sommatoria", "Summation"], ["\u03A0", "\\prod_{#?}^{#?}#?", "Prodotto", "Product"], ["a\u2099", "a_{#?}", "Successione", "Sequence"], ["\u0394", "\\Delta", "Delta", "Delta"], ["\u2192", "\\to", "Tende a", "Approaches"], ["\u03B5", "\\varepsilon", "Epsilon", "Epsilon"]],
-    "Funzioni": [["sin", "\\sin\\left(#?\\right)", "Seno", "Sine"], ["cos", "\\cos\\left(#?\\right)", "Coseno", "Cosine"], ["tan", "\\tan\\left(#?\\right)", "Tangente", "Tangent"], ["arcsin", "\\arcsin\\left(#?\\right)", "Arcoseno", "Arcsine"], ["arccos", "\\arccos\\left(#?\\right)", "Arcocoseno", "Arccosine"], ["arctan", "\\arctan\\left(#?\\right)", "Arcotangente", "Arctangent"], ["ln", "\\ln\\left(#?\\right)", "Logaritmo naturale", "Natural log"], ["log", "\\log_{#?}\\left(#?\\right)", "Logaritmo", "Logarithm"], ["e\u02E3", "e^{#?}", "Esponenziale", "Exponential"], ["f(x)", "f\\left(#?\\right)", "Funzione", "Function"], ["f\u2218g", "f\\circ g", "Composizione", "Composition"], ["max", "\\max\\left(#?\\right)", "Massimo", "Maximum"], ["min", "\\min\\left(#?\\right)", "Minimo", "Minimum"], ["sup", "\\sup #?", "Estremo superiore", "Supremum"], ["inf", "\\inf #?", "Estremo inferiore", "Infimum"], ["\u230Ax\u230B", "\\lfloor#?\\rfloor", "Parte intera", "Floor"], ["\u2308x\u2309", "\\lceil#?\\rceil", "Arrotondamento superiore", "Ceiling"]],
-    "Insiemi e logica": [["\u2115", "\\mathbb{N}", "Naturali", "Naturals"], ["\u2124", "\\mathbb{Z}", "Interi", "Integers"], ["\u211A", "\\mathbb{Q}", "Razionali", "Rationals"], ["\u211D", "\\mathbb{R}", "Reali", "Reals"], ["\u2102", "\\mathbb{C}", "Complessi", "Complex"], ["\u2208", "\\in", "Appartiene", "Element of"], ["\u2209", "\\notin", "Non appartiene", "Not element of"], ["\u2282", "\\subset", "Sottoinsieme", "Subset"], ["\u2286", "\\subseteq", "Sottoinsieme uguale", "Subset or equal"], ["\u222A", "\\cup", "Unione", "Union"], ["\u2229", "\\cap", "Intersezione", "Intersection"], ["\u2205", "\\varnothing", "Insieme vuoto", "Empty set"], ["\\", "\\setminus", "Differenza", "Set difference"], ["\u2200", "\\forall", "Per ogni", "For all"], ["\u2203", "\\exists", "Esiste", "Exists"], ["\xAC", "\\neg", "Negazione", "Not"], ["\u2227", "\\land", "AND", "AND"], ["\u2228", "\\lor", "OR", "OR"], ["\u21D2", "\\Rightarrow", "Implica", "Implies"], ["\u21D4", "\\Leftrightarrow", "Se e solo se", "If and only if"], ["\u2194", "\\leftrightarrow", "Doppia freccia", "Double arrow"], ["\u2295", "\\oplus", "XOR", "XOR"], ["{ }", "\\left\\{#?\\right\\}", "Insieme", "Set braces"]],
-    "Matrici e sistemi": [["2\xD72", "\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}", "Matrice 2 \xD7 2", "2 \xD7 2 Matrix"], ["3\xD73", "\\begin{pmatrix}#?&#?&#?\\\\#?&#?&#?\\\\#?&#?&#?\\end{pmatrix}", "Matrice 3 \xD7 3", "3 \xD7 3 Matrix"], ["det", "\\begin{vmatrix}#?&#?\\\\#?&#?\\end{vmatrix}", "Determinante", "Determinant"], ["casi", "\\begin{cases}#?&#?\\\\#?&#?\\end{cases}", "Funzione a tratti / sistema", "Piecewise / system"], ["v\u20D7", "\\vec{#?}", "Vettore", "Vector"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma", "Norm"], ["A\u1D40", "#?^{T}", "Trasposta", "Transpose"], ["A\u207B\xB9", "#?^{-1}", "Inversa", "Inverse"], ["n!", "#?!", "Fattoriale", "Factorial"], ["n k", "\\binom{#?}{#?}", "Coefficiente binomiale", "Binomial"], ["mod", "\\bmod", "Modulo", "Modulo"], ["O(n)", "O\\left(#?\\right)", "Complessit\xE0", "Big-O"]],
-    "Greco": [["\u03B1", "\\alpha", "Alfa", "Alpha"], ["\u03B2", "\\beta", "Beta", "Beta"], ["\u03B3", "\\gamma", "Gamma", "Gamma"], ["\u03B4", "\\delta", "Delta", "Delta"], ["\u03B5", "\\epsilon", "Epsilon", "Epsilon"], ["\u03B6", "\\zeta", "Zeta", "Zeta"], ["\u03B7", "\\eta", "Eta", "Eta"], ["\u03B8", "\\theta", "Theta", "Theta"], ["\u03B9", "\\iota", "Iota", "Iota"], ["\u03BA", "\\kappa", "Kappa", "Kappa"], ["\u03BB", "\\lambda", "Lambda", "Lambda"], ["\u03BC", "\\mu", "Mu", "Mu"], ["\u03BD", "\\nu", "Nu", "Nu"], ["\u03BE", "\\xi", "Xi", "Xi"], ["\u03C0", "\\pi", "Pi", "Pi"], ["\u03C1", "\\rho", "Rho", "Rho"], ["\u03C3", "\\sigma", "Sigma", "Sigma"], ["\u03C4", "\\tau", "Tau", "Tau"], ["\u03C6", "\\phi", "Phi", "Phi"], ["\u03C7", "\\chi", "Chi", "Chi"], ["\u03C8", "\\psi", "Psi", "Psi"], ["\u03C9", "\\omega", "Omega", "Omega"], ["\u0393", "\\Gamma", "Gamma maiuscola", "Capital Gamma"], ["\u0394", "\\Delta", "Delta maiuscola", "Capital Delta"], ["\u0398", "\\Theta", "Theta maiuscola", "Capital Theta"], ["\u039B", "\\Lambda", "Lambda maiuscola", "Capital Lambda"], ["\u03A3", "\\Sigma", "Sigma maiuscola", "Capital Sigma"], ["\u03A6", "\\Phi", "Phi maiuscola", "Capital Phi"], ["\u03A9", "\\Omega", "Omega maiuscola", "Capital Omega"]],
-    "Probabilit\xE0": [["P(A)", "P\\left(#?\\right)", "Probabilit\xE0", "Probability"], ["P(A|B)", "P\\left(#?\\mid#?\\right)", "Probabilit\xE0 condizionata", "Conditional probability"], ["E[X]", "\\mathbb{E}\\left[#?\\right]", "Valore atteso", "Expected value"], ["Var", "\\operatorname{Var}\\left(#?\\right)", "Varianza", "Variance"], ["Cov", "\\operatorname{Cov}\\left(#?,#?\\right)", "Covarianza", "Covariance"], ["x\u0304", "\\bar{x}", "Media campionaria", "Sample mean"], ["\u03C3\xB2", "\\sigma^2", "Varianza", "Variance"], ["n k", "\\binom{#?}{#?}", "Combinazioni", "Combinations"], ["n!", "#?!", "Fattoriale", "Factorial"], ["\u223C", "\\sim", "Distribuito come", "Distributed as"], ["N", "\\mathcal{N}\\left(#?,#?\\right)", "Distribuzione normale", "Normal distribution"], ["P", "\\operatorname{Poisson}\\left(#?\\right)", "Distribuzione di Poisson", "Poisson distribution"]],
-    "Geometria e vettori": [["\u2220", "\\angle", "Angolo", "Angle"], ["\u22A5", "\\perp", "Perpendicolare", "Perpendicular"], ["\u2225", "\\parallel", "Parallelo", "Parallel"], ["\xB0", "^{\\circ}", "Gradi", "Degrees"], ["\u2206", "\\triangle", "Triangolo", "Triangle"], ["v\u20D7", "\\vec{#?}", "Vettore", "Vector"], ["\u2016v\u2016", "\\left\\|#?\\right\\|", "Norma", "Norm"], ["\xB7", "\\cdot", "Prodotto scalare", "Dot product"], ["\xD7", "\\times", "Prodotto vettoriale", "Cross product"], ["\u2207", "\\nabla", "Gradiente", "Gradient"], ["\u2207\xB2", "\\nabla^2", "Laplaciano", "Laplacian"], ["\u2202", "\\partial", "Derivata parziale", "Partial derivative"], ["[a,b]", "\\left[#?,#?\\right]", "Intervallo chiuso", "Closed interval"], ["(a,b)", "\\left(#?,#?\\right)", "Intervallo aperto", "Open interval"]]
-  };
   var i18n = {
     it: {
       loadproject: "Apri",
@@ -13768,9 +14117,6 @@
       }
     }
   };
-  var ns = "http://www.w3.org/1998/Math/MathML";
-  var mime = "application/x-neromath-tool";
-  var moveMime = "application/x-neromath-move";
   var STORAGE_DRAFT = "neromath.autosave.v2";
   var STORAGE_LANG = "neromath.lang";
   var STORAGE_THEME = "neromath.theme";
@@ -13958,136 +14304,6 @@
       return tr;
     }
   });
-  var MathView = class {
-    constructor(node, v, getPos) {
-      this.node = node;
-      this.view = v;
-      this.getPos = getPos;
-      this.dom = document.createElement(node.type.name === "math_inline" ? "span" : "div");
-      this.dom.className = "math-node " + (node.type.name === "math_inline" ? "inline-math" : "block-math");
-      this.dom.contentEditable = "false";
-      this.dom.dataset.mathid = node.attrs.id;
-      this.field = document.createElement("math-field");
-      this.field.mathVirtualKeyboardPolicy = "manual";
-      this.field.setAttribute("aria-label", T().mathAria);
-      this.field.value = node.attrs.latex || "";
-      this.grip = document.createElement("span");
-      this.grip.className = "math-grip";
-      this.grip.textContent = "\u283F";
-      this.grip.title = T().dragGrip;
-      this.grip.draggable = true;
-      this.dom.append(this.grip, this.field);
-      this.field.addEventListener("focusin", () => {
-        activeMath = this;
-      });
-      this.field.addEventListener("input", () => {
-        let p;
-        try {
-          p = this.getPos();
-        } catch {
-          return;
-        }
-        if (typeof p !== "number") return;
-        const current = v.state.doc.nodeAt(p);
-        if (!current || current.type !== this.node.type) return;
-        const value = this.field.value;
-        if (current.attrs.latex !== value && value.length <= 16e3) v.dispatch(v.state.tr.setNodeMarkup(p, null, { ...current.attrs, latex: value }));
-      });
-      this.field.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          this.leave();
-        }
-      });
-      this.field.addEventListener("move-out", (e) => {
-        if (e.detail?.direction === "forward" || e.detail?.direction === "right") {
-          e.preventDefault();
-          this.leave();
-        }
-      });
-      this.grip.addEventListener("dragstart", (e) => {
-        let p;
-        try {
-          p = this.getPos();
-        } catch {
-          return;
-        }
-        e.dataTransfer.setData(moveMime, JSON.stringify({ id: this.node.attrs.id, pos: p }));
-        e.dataTransfer.effectAllowed = "move";
-        e.stopPropagation();
-      });
-      this.dom.addEventListener("dragover", (e) => {
-        if ([...e.dataTransfer.types].includes(mime)) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.dataTransfer.dropEffect = "copy";
-        }
-      });
-      this.dom.addEventListener("drop", (e) => {
-        const x = parseTool(e.dataTransfer);
-        if (x?.kind === "symbol") {
-          e.preventDefault();
-          e.stopPropagation();
-          this.field.focus();
-          this.field.insert(x.latex, { selectionMode: "placeholder" });
-        }
-      });
-    }
-    update(node) {
-      if (node.type !== this.node.type) return false;
-      this.node = node;
-      this.dom.dataset.mathid = node.attrs.id;
-      if (this.field.value !== node.attrs.latex) this.field.setValue(node.attrs.latex, { silenceNotifications: true });
-      return true;
-    }
-    selectNode() {
-      this.dom.classList.add("ProseMirror-selectednode");
-    }
-    deselectNode() {
-      this.dom.classList.remove("ProseMirror-selectednode");
-    }
-    stopEvent(e) {
-      return e.target === this.field || this.field.contains(e.target) || e.composedPath?.().includes(this.field) || e.target === this.grip;
-    }
-    ignoreMutation() {
-      return true;
-    }
-    destroy() {
-      if (activeMath === this) activeMath = null;
-    }
-    leave() {
-      let p;
-      try {
-        p = this.getPos();
-      } catch {
-        return;
-      }
-      if (typeof p !== "number") return;
-      activeMath = null;
-      let tr = this.view.state.tr;
-      let end = p + this.node.nodeSize;
-      if (end === tr.doc.content.size || !tr.doc.resolve(end).parent.inlineContent) {
-        if (this.node.type.name === "math_block" && end === tr.doc.content.size) {
-          tr.insert(end, schema2.nodes.paragraph.create());
-          end++;
-        }
-      }
-      tr.setSelection(Selection.near(tr.doc.resolve(Math.min(end, tr.doc.content.size)), 1));
-      this.view.dispatch(tr);
-      this.view.focus();
-    }
-  };
-  function parseTool(dt) {
-    try {
-      let obj = JSON.parse(dt.getData(mime) || "null");
-      if (!obj || !["symbol", "math-block", "heading", "exercise", "rule", "paragraph"].includes(obj.kind)) return null;
-      if (obj.kind === "symbol" && typeof obj.latex !== "string") return null;
-      if (obj.latex && obj.latex.length > 16e3) return null;
-      return obj;
-    } catch {
-      return null;
-    }
-  }
   function insertTool(spec, pos = null) {
     if (!view || !spec) return;
     if (spec.kind === "symbol" && pos === null && activeMath && activeMath.dom.isConnected) {
@@ -14194,6 +14410,28 @@
       ]
     });
   }
+  var mathActions = {
+    translate: T,
+    activate(math) {
+      activeMath = math;
+    },
+    deactivate(math) {
+      if (activeMath === math) activeMath = null;
+    }
+  };
+  function crossInlineMath(v, event) {
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return false;
+    const sel = v.state.selection;
+    if (!(sel instanceof TextSelection) || !sel.empty) return false;
+    const forward = event.key === "ArrowRight";
+    const adjacent = forward ? sel.$head.nodeAfter : sel.$head.nodeBefore;
+    if (adjacent?.type.name !== "math_inline") return false;
+    const next = sel.head + (forward ? adjacent.nodeSize : -adjacent.nodeSize);
+    activeMath = null;
+    v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, next)).scrollIntoView());
+    return true;
+  }
   function createView(doc3) {
     if (view) {
       view.updateState(makeState(doc3));
@@ -14203,7 +14441,10 @@
     }
     view = new EditorView(document.getElementById("editor"), {
       state: makeState(doc3),
-      nodeViews: { math_inline: (n, v, p) => new MathView(n, v, p), math_block: (n, v, p) => new MathView(n, v, p) },
+      nodeViews: {
+        math_inline: (n, v, p) => new MathView(n, v, p, mathActions),
+        math_block: (n, v, p) => new MathView(n, v, p, mathActions)
+      },
       dispatchTransaction(tr) {
         view.updateState(view.state.apply(tr));
         if (tr.docChanged) {
@@ -14214,6 +14455,7 @@
         refreshCount();
       },
       handleDrop: handleDrop2,
+      handleKeyDown: crossInlineMath,
       handleDOMEvents: {
         pointerdown: (v, e) => {
           if (!e.target.closest?.(".math-node")) activeMath = null;
@@ -14301,54 +14543,8 @@
     activeMath = null;
     if (cmd(view.state, view.dispatch, view)) view.focus();
   }
-  function withMarks(n) {
-    let out = n.text || "";
-    for (const m of n.marks) {
-      if (m.type.name === "strong") out = "**" + out + "**";
-      if (m.type.name === "em") out = "*" + out + "*";
-      if (m.type.name === "underline") out = "<u>" + out + "</u>";
-      if (m.type.name === "code") out = "`" + out + "`";
-    }
-    return out;
-  }
-  function inlineText(n) {
-    let text = "";
-    n.forEach((x) => {
-      if (x.isText) text += withMarks(x);
-      else if (x.type.name === "math_inline") {
-        const l = x.attrs.latex;
-        if (l.includes("\\placeholder") || l.includes("#?")) throw new Error(T().incompleteErr);
-        if (l.trim()) text += "$" + l + "$";
-      } else if (x.type.name === "hard_break") text += "  \n";
-    });
-    return text;
-  }
-  function markdownNode(n) {
-    const name = n.type.name;
-    if (name === "heading") return "#".repeat(n.attrs.level) + " " + inlineText(n);
-    if (name === "paragraph") return inlineText(n);
-    if (name === "math_block") {
-      const l = n.attrs.latex;
-      if (l.includes("\\placeholder") || l.includes("#?")) throw new Error(T().incompleteErr);
-      return l.trim() ? "$$\n" + l + "\n$$" : "";
-    }
-    if (name === "horizontal_rule") return "---";
-    if (name === "code_block") return "~~~\n" + n.textContent + "\n~~~";
-    if (name === "blockquote") return [...Array(n.childCount)].map((_, i2) => markdownNode(n.child(i2))).join("\n").split("\n").map((l) => "> " + l).join("\n");
-    if (name === "bullet_list" || name === "ordered_list") {
-      let lines = [];
-      n.forEach((li, _off, i2) => lines.push((name === "ordered_list" ? n.attrs.order + i2 + ". " : "- ") + [...Array(li.childCount)].map((_, j) => markdownNode(li.child(j))).join("\n").replace(/\n/g, "\n  ")));
-      return lines.join("\n");
-    }
-    return n.textContent;
-  }
   function markdown() {
-    let blocks = [];
-    view.state.doc.forEach((n) => {
-      const m = markdownNode(n);
-      if (m !== "" || n.type.name === "paragraph") blocks.push(m);
-    });
-    return blocks.join("\n\n") + "\n";
+    return serializeMarkdown(view.state.doc, T().incompleteErr);
   }
   function project() {
     return { version: 2, doc: view.state.doc.toJSON() };
@@ -14402,58 +14598,8 @@
       return false;
     }
   }
-  var allowedMath = /* @__PURE__ */ new Set(["math", "mrow", "mi", "mn", "mo", "mtext", "mspace", "mfrac", "msqrt", "mroot", "msup", "msub", "msubsup", "mover", "munder", "munderover", "mtable", "mtr", "mtd", "mfenced", "menclose", "mstyle", "mpadded", "mphantom", "mmultiscripts", "mprescripts", "none", "semantics", "merror"]);
-  var attrs = /* @__PURE__ */ new Set(["mathvariant", "stretchy", "accent", "accentunder", "mathsize", "columnalign", "rowalign", "displaystyle", "scriptlevel", "linethickness", "fence", "separator", "form", "lspace", "rspace", "notation", "align", "columnspacing", "rowspacing", "width", "height", "depth", "movablelimits"]);
-  function cleanMath(n) {
-    if (n.nodeType === 3) return document.createTextNode(n.nodeValue);
-    if (n.nodeType !== 1 || !allowedMath.has(n.localName)) return null;
-    const el = document.createElementNS(ns, n.localName);
-    for (const a of n.attributes) if (attrs.has(a.localName)) el.setAttribute(a.localName, a.value);
-    for (const child of n.childNodes) {
-      const x = cleanMath(child);
-      if (x) el.append(x);
-    }
-    return el;
-  }
-  function staticMath(n) {
-    const out = document.createElement(n.type.name === "math_inline" ? "span" : "div");
-    out.className = "static-math " + (n.type.name === "math_inline" ? "static-inline" : "static-block");
-    try {
-      const f = view.dom.querySelector('[data-mathid="' + CSS.escape(n.attrs.id) + '"] math-field');
-      if (!f) throw new Error("missing");
-      let m = f.getValue("math-ml");
-      if (!m.trim().startsWith("<math")) m = '<math xmlns="' + ns + '">' + m + "</math>";
-      const p = new DOMParser().parseFromString(m, "application/xml"), math = cleanMath(p.documentElement);
-      if (!math || math.localName !== "math") throw new Error("MathML");
-      math.setAttribute("display", n.type.name === "math_inline" ? "inline" : "block");
-      out.append(math);
-    } catch {
-      out.textContent = n.attrs.latex;
-    }
-    return out;
-  }
-  function printNode(n) {
-    if (n.isText) {
-      let e = document.createTextNode(n.text);
-      for (const m of n.marks) {
-        const wrap2 = document.createElement({ strong: "strong", em: "em", underline: "u", code: "code" }[m.type.name] || "span");
-        wrap2.append(e);
-        e = wrap2;
-      }
-      return e;
-    }
-    if (n.type.name.startsWith("math_")) return staticMath(n);
-    const tags = { paragraph: "p", heading: "h" + n.attrs.level, horizontal_rule: "hr", hard_break: "br", ordered_list: "ol", bullet_list: "ul", list_item: "li", blockquote: "blockquote", code_block: "pre", doc: "div" };
-    const el = document.createElement(tags[n.type.name] || "div");
-    if (n.type.name === "ordered_list") el.start = n.attrs.order;
-    n.forEach((child) => el.append(printNode(child)));
-    if (n.type.name === "paragraph" && !n.childCount) el.append(document.createElement("br"));
-    return el;
-  }
   function preparePrint() {
-    if (!view) return;
-    const dest = document.getElementById("printDocument");
-    dest.replaceChildren(printNode(view.state.doc));
+    if (view) renderPrintDocument(view, document.getElementById("printDocument"));
   }
   function setTheme(mode, bg, fg) {
     document.body.dataset.theme = mode;
