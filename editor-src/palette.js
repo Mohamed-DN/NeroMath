@@ -21,6 +21,19 @@ export const groups = {
     ["≈","\\approx","Approssimativamente","Approximately"],
     ["…","\\ldots","Puntini","Ellipsis"]
   ],
+  "Annotazioni": [
+    ["╱x","\\cancel{#0}","Barra fattore selezionato","Cancel selected factor"],
+    ["╲x","\\bcancel{#0}","Barra inversa","Backslash cancellation"],
+    ["╳x","\\xcancel{#0}","Doppia barra","Double cancellation"],
+    ["↗ 1","\\overset{#?}{\\cancel{#0}}","Barra e scrivi il valore residuo sopra","Cancel and write remaining value above"],
+    ["↘ 1","\\underset{#?}{\\cancel{#0}}","Barra e scrivi il valore residuo sotto","Cancel and write remaining value below"],
+    ["⏞","\\overbrace{#0}^{#?}","Raggruppa sopra con nota","Group with annotation above"],
+    ["⏟","\\underbrace{#0}_{#?}","Raggruppa sotto con nota","Group with annotation below"],
+    ["□","\\boxed{#0}","Evidenzia risultato","Box result"],
+    ["⇔","\\Leftrightarrow","Passaggio equivalente","Equivalent step"],
+    ["⇒","\\Rightarrow","Passaggio conseguente","Consequence"],
+    ["∴","\\therefore","Dunque","Therefore"]
+  ],
   "Analisi": [
     ["lim","\\lim_{#?\\to #?}#?","Limite","Limit"],
     ["lim⁺","\\lim_{#?\\to #?^+}#?","Limite destro","Right limit"],

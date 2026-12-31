@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.0-rc.2 (release candidate)
+
+- Default separate visual A4 sheets with automatic breaks at editable block boundaries; switch to a continuous worksheet without altering the document. Oversized blocks expand the visual sheet to avoid clipping. PDF print pagination remains authoritative.
+- Notebook-style cancellation of a selected term, optional residual value above/below, double strike and other annotations; local MathLive, saved .nmath, Markdown and A4 printing.
+- Compact grouped and bilingual ribbon, keyboard-friendly and horizontally scrollable at narrow widths.
+- Real-browser regression tests for pagination, ribbon and mathematical annotations.
+
 ## 1.0.0-rc.1 (release candidate)
 
 - Document-aware Save / Save As / Open / New; accepted imports bind paths, rejected/stale responses preserve the live worksheet. Native preview creates an actual A4 PDF and opens the default viewer.

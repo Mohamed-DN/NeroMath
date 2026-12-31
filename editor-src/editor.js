@@ -43,8 +43,8 @@ const i18n={
     confirmOpen:"Aprire un altro foglio? Salva prima le modifiche.",emptySheet:"Il foglio è vuoto.",
     startErr:"Errore di avvio: ",
     keyLeft:"Sposta a sinistra",keyRight:"Sposta a destra",keyBack:"Cancella",keyEnter:"Torna al testo",
-    tabs:{"Base":"Base","Analisi":"Analisi","Funzioni":"Funzioni","Insiemi e logica":"Insiemi e logica","Matrici e sistemi":"Matrici e sistemi","Greco":"Greco","Probabilità":"Probabilità","Geometria e vettori":"Geometria e vettori"},
-    keyGroups:{"123":"123","Analisi":"Analisi","Funzioni":"Funzioni","Simboli":"Simboli","Greco":"Greco","Matrici":"Matrici"},
+    tabs:{"Base":"Base","Annotazioni":"Annotazioni","Analisi":"Analisi","Funzioni":"Funzioni","Insiemi e logica":"Insiemi e logica","Matrici e sistemi":"Matrici e sistemi","Greco":"Greco","Probabilità":"Probabilità","Geometria e vettori":"Geometria e vettori"},
+    keyGroups:{"123":"123","Annotazioni":"Annotazioni","Analisi":"Analisi","Funzioni":"Funzioni","Simboli":"Simboli","Greco":"Greco","Matrici":"Matrici"},
     hostMap:{}
   },
   en:{
@@ -72,8 +72,8 @@ const i18n={
     confirmOpen:"Open another worksheet? Save your changes first.",emptySheet:"The worksheet is empty.",
     startErr:"Startup error: ",
     keyLeft:"Move left",keyRight:"Move right",keyBack:"Delete",keyEnter:"Return to text",
-    tabs:{"Base":"Basic","Analisi":"Calculus","Funzioni":"Functions","Insiemi e logica":"Sets & Logic","Matrici e sistemi":"Matrices","Greco":"Greek","Probabilità":"Probability","Geometria e vettori":"Geometry & Vectors"},
-    keyGroups:{"123":"123","Analisi":"Calculus","Funzioni":"Functions","Simboli":"Symbols","Greco":"Greek","Matrici":"Matrices"},
+    tabs:{"Base":"Basic","Annotazioni":"Annotations","Analisi":"Calculus","Funzioni":"Functions","Insiemi e logica":"Sets & Logic","Matrici e sistemi":"Matrices","Greco":"Greek","Probabilità":"Probability","Geometria e vettori":"Geometry & Vectors"},
+    keyGroups:{"123":"123","Annotazioni":"Annotations","Analisi":"Calculus","Funzioni":"Functions","Simboli":"Symbols","Greco":"Greek","Matrici":"Matrices"},
     hostMap:{
       "Foglio modificabile salvato.":"Editable worksheet saved.",
       "Salvataggio annullato.":"Save cancelled.",
@@ -139,30 +139,89 @@ function hasContent(doc){
   return found;
 }
 
-let metricFrame=0,lastPages=0,lastPageLang="";
+let metricFrame=0,pageMode="paged",pageStyle=null;
+const STORAGE_PAGE_MODE="neromath.page-mode";
+const PAGE_MARGIN=18*96/25.4,PAGE_GAP=24;
+
+function setPageMode(mode){
+  pageMode=mode==="continuous"?"continuous":"paged";
+  storageSet(STORAGE_PAGE_MODE,pageMode);
+  const control=document.getElementById("page-mode");
+  if(control)control.value=pageMode;
+  refreshPagination();
+}
+function localizePageMode(){
+  const control=document.getElementById("page-mode");
+  if(!control)return;
+  const it=lang==="it";
+  document.getElementById("lbl-page-mode").textContent=it?"Vista":"View";
+  control.setAttribute("aria-label",it?"Modalità visualizzazione":"Worksheet view");
+  control.options[0].textContent=it?"Pagine A4":"A4 pages";
+  control.options[1].textContent=it?"Continua":"Continuous";
+}
 function refreshPagination(){
   if(!view||!pageGuides||!pagesEl)return;
-  const paper=document.querySelector(".paper");
-  const ed=view.dom;
+  const paper=document.querySelector(".paper"),ed=view.dom;
   if(!paper||!ed)return;
-  const paddingPx=36*96/25.4;
-  const usablePx=A4_HEIGHT_PX-paddingPx;
-  const pages=Math.max(1,Math.ceil((ed.scrollHeight-2)/usablePx));
-  if(pages===lastPages&&lang===lastPageLang)return;
-  lastPages=pages;lastPageLang=lang;
-  paper.style.minHeight=Math.max(297,36+pages*261)+"mm";
-  pagesEl.textContent=(pages>1?"≈ ":"")+T().pages(pages);
-  const guides=[];
-  for(let p=2;p<=pages;p++){
+  paper.dataset.pageMode=pageMode;
+  const usable=A4_HEIGHT_PX-2*PAGE_MARGIN-2;
+  if(!pageStyle){
+    pageStyle=document.createElement("style");
+    pageStyle.id="nero-page-layout";
+    document.head.append(pageStyle);
+  }
+  // Measure the unchanged, single editable ProseMirror document without visual
+  // spacing, then add only CSS margins. No page breaks enter the saved model.
+  pageStyle.textContent="";
+  const scale=paper.getBoundingClientRect().width/paper.offsetWidth;
+  if(!scale)return;
+  const normalizedHeight=ed.getBoundingClientRect().height/scale;
+  if(pageMode==="continuous"){
+    paper.style.minHeight=A4_HEIGHT_PX+"px";
+    pageGuides.replaceChildren();
+    pagesEl.textContent=T().pages(Math.max(1,Math.ceil((normalizedHeight-2)/usable)));
+    return;
+  }
+  const editorTop=ed.getBoundingClientRect().top;
+  let shift=0,pageEnd=usable,pages=1,used=false;
+  const rules=[],guides=[];
+  const children=Array.from(ed.children);
+  // Batch all geometry reads before updating the stylesheet.
+  const blocks=children.map(el=>{
+    const rect=el.getBoundingClientRect(),css=getComputedStyle(el);
+    const mt=parseFloat(css.marginTop)||0,mb=parseFloat(css.marginBottom)||0;
+    return {top:(rect.top-editorTop)/scale,bottom:(rect.bottom-editorTop)/scale,mt,mb};
+  });
+  const separator=(top)=>{
     const g=document.createElement("div");
     g.className="a4-page-break";
-    g.style.top=(18+(p-1)*261)+"mm";
+    g.style.top=top+"px";
     const lbl=document.createElement("span");
-    lbl.textContent="≈ "+T().pageBreak(p);
-    g.append(lbl);
-    guides.push(g);
-  }
+    lbl.textContent=T().pageBreak(pages+1);
+    g.append(lbl);guides.push(g);
+  };
+  blocks.forEach(({top,bottom,mt,mb},i)=>{
+    const end=bottom+mb+shift;
+    // Keep an oversized atomic block intact (e.g. a tall table); this
+    // visual sheet grows instead of covering text. PDF uses native pagination.
+    if(used&&end>pageEnd+0.5){
+      const nextStart=pageEnd+2*PAGE_MARGIN+2+PAGE_GAP;
+      separator(pageEnd+2*PAGE_MARGIN+1);
+      const extra=Math.max(0,nextStart-(top-mt+shift));
+      if(extra>0){
+        rules.push(`.paper[data-page-mode="paged"] .ProseMirror > :nth-child(${i+1}){margin-top:${mt+extra}px!important}`);
+        shift+=extra;
+      }
+      pageEnd=nextStart+usable;pages++;used=false;
+    }
+    const actualEnd=bottom+mb+shift;
+    if(actualEnd>pageEnd)pageEnd=actualEnd;
+    used=true;
+  });
+  pageStyle.textContent=rules.join("\n");
+  paper.style.minHeight=Math.max(A4_HEIGHT_PX,pageEnd+2*PAGE_MARGIN+2)+"px";
   pageGuides.replaceChildren(...guides);
+  pagesEl.textContent=(pages>1?"≈ ":"")+T().pages(pages);
 }
 
 function refreshCount(){
@@ -254,17 +313,19 @@ const uniqueMathIdPlugin=new Plugin({
   }
 });
 
+// MathLive #0 wraps the current selection. On a new worksheet atom it is an editable blank.
 function insertTool(spec,pos=null){
   if(!view||!spec)return;
   if(spec.kind==="symbol"&&pos===null&&activeMath&&activeMath.dom.isConnected){
     activeMath.field.focus();activeMath.field.insert(spec.latex,{selectionMode:"placeholder"});return;
   }
+  const freshLatex=spec.kind==="symbol"?safeLatex(spec.latex).replace(/#0/g,"#?"):"";
   const s=view.state;let tr=s.tr;
   if(pos!==null){activeMath=null;tr.setSelection(Selection.near(tr.doc.resolve(Math.min(Math.max(0,pos),tr.doc.content.size)),1));}
   let node,id;
   if(spec.kind==="symbol"||spec.kind==="math-block"){
     id=uid();
-    node=schema.nodes[spec.kind==="symbol"?"math_inline":"math_block"].create({id,latex:spec.kind==="symbol"?safeLatex(spec.latex):""});
+    node=schema.nodes[spec.kind==="symbol"?"math_inline":"math_block"].create({id,latex:freshLatex});
   }else if(spec.kind==="heading"||spec.kind==="exercise"){
     let text=T().headingDefault;
     if(spec.kind==="exercise"){
@@ -285,7 +346,7 @@ function insertTool(spec,pos=null){
     const el=view.dom.querySelector('[data-mathid="'+CSS.escape(id)+'"] math-field');
     if(el){
       el.focus();
-      if(spec.kind==="symbol"&&safeLatex(spec.latex).includes("#?")){el.value="";el.insert(spec.latex,{selectionMode:"placeholder"});}
+      if(spec.kind==="symbol"&&freshLatex.includes("#?")){el.value="";el.insert(freshLatex,{selectionMode:"placeholder"});}
       return;
     }
   }
@@ -661,7 +722,7 @@ window.addEventListener("beforeprint",preparePrint);
 customElements.whenDefined("math-field").then(()=>{
   const keyPanel=document.getElementById("keypanel"),workarea=document.getElementById("workarea"),keyToggle=document.getElementById("keyboard"),keyGrid=document.getElementById("keygrid"),keyGroups=document.getElementById("keygroups");
   const numbers=[["7","7","Sette","Seven"],["8","8","Otto","Eight"],["9","9","Nove","Nine"],["÷","\\div","Divisione","Divide"],["4","4","Quattro","Four"],["5","5","Cinque","Five"],["6","6","Sei","Six"],["×","\\times","Moltiplicazione","Multiply"],["1","1","Uno","One"],["2","2","Due","Two"],["3","3","Tre","Three"],["−","-","Meno","Minus"],["0","0","Zero","Zero"],[".",".","Punto","Decimal point"],["=","=","Uguale","Equals"],["+","+","Più","Plus"],["frac","\\frac{#?}{#?}","Frazione","Fraction"],["√","\\sqrt{#?}","Radice","Square root"],["x²","#?^{2}","Quadrato","Square"],["xⁿ","#?^{#?}","Potenza","Power"],["(","(","Parentesi aperta","Left parenthesis"],[")",")","Parentesi chiusa","Right parenthesis"],["π","\\pi","Pi greco","Pi"],["∞","\\infty","Infinito","Infinity"]];
-  const keyboardGroups={"123":numbers,"Analisi":groups.Analisi,"Funzioni":groups.Funzioni,"Simboli":groups["Insiemi e logica"],"Greco":groups.Greco,"Matrici":groups["Matrici e sistemi"]};
+  const keyboardGroups={"123":numbers,"Annotazioni":groups.Annotazioni,"Analisi":groups.Analisi,"Funzioni":groups.Funzioni,"Simboli":groups["Insiemi e logica"],"Greco":groups.Greco,"Matrici":groups["Matrici e sistemi"]};
 
   function keyCommand(command){if(activeMath?.dom.isConnected){activeMath.field.focus();activeMath.field.executeCommand(command);}}
   function renderKeys(name){
@@ -704,6 +765,8 @@ customElements.whenDefined("math-field").then(()=>{
     storageSet(STORAGE_LANG,lang);
     document.documentElement.lang=lang;
     const t=T();
+    for(const group of document.querySelectorAll(".ribbon-group"))group.setAttribute("aria-label",lang==="en"?group.dataset.groupEn:group.dataset.groupIt);
+localizePageMode();
     for(const id of ["table","image",...Object.keys(richCommands)]){const el=document.getElementById(id);el.textContent=richLabels[lang][id];el.setAttribute("aria-label",el.textContent);}
     const alt=document.getElementById("image-alt");alt.placeholder=richLabels[lang].alt;alt.setAttribute("aria-label",richLabels[lang].alt);localizeGraph();
     const textMap={
@@ -763,6 +826,9 @@ customElements.whenDefined("math-field").then(()=>{
   const savedLang=storageGet(STORAGE_LANG);
   applyLang(savedLang==="en"?"en":"it");
 
+  setPageMode(storageGet(STORAGE_PAGE_MODE));
+  document.getElementById("page-mode").addEventListener("change",e=>setPageMode(e.target.value));
+
   const savedTheme=storageGet(STORAGE_THEME);
   if(savedTheme&&["white","dark","notepad"].includes(savedTheme)){
     const ts=document.getElementById("theme");
@@ -775,6 +841,7 @@ customElements.whenDefined("math-field").then(()=>{
     const zs=document.getElementById("zoom");
     if(zs)zs.value=savedZoom;
     document.querySelector(".paper").style.zoom=savedZoom;
+    refreshPagination();
   }
 
   for(const [id,kind] of [["title","heading"],["exercise","exercise"],["line","rule"],["paragraph","paragraph"],["mathblock","math-block"],["mathinline","symbol"]]){
@@ -889,6 +956,9 @@ customElements.whenDefined("math-field").then(()=>{
   }
 
   window.addEventListener("resize",refreshPagination);
+  document.fonts?.ready.then(()=>scheduleMetrics());
+  view.dom.addEventListener("load",scheduleMetrics,true);
+  if(typeof ResizeObserver!=="undefined"){const observer=new ResizeObserver(()=>scheduleMetrics());observer.observe(view.dom);}
   window.addEventListener("pagehide",runAutosave);
   window.NeroMathQA={project,markdown,preparePrint,importProject,runAutosave,clearDraft,applyLang,refreshPagination};
 }).catch(e=>report(T().startErr+e.message,"error"));

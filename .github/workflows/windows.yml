@@ -62,6 +62,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node qa/web-portable.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/pagination.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/ribbon.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/annotations.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package all editions and verify common asset hashes
         shell: powershell
         run: .\package-editions.ps1
@@ -97,7 +103,11 @@ jobs:
       - name: Test actual offline file, rich documents and A4 printing
         env:
           NERO_BROWSER: chromium
-        run: node qa/web-portable.cjs
+        run: |
+          node qa/web-portable.cjs
+          node qa/pagination.cjs
+          node qa/ribbon.cjs
+          node qa/annotations.cjs
       - name: Test cross-platform VS Code host protocol
         run: node --test vscode-extension/test/host.test.js
       - name: Upload portable edition evidence

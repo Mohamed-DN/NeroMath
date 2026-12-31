@@ -17,10 +17,10 @@ Download each artifact and SHA256 manifest from [Releases](https://github.com/Mo
 ## Features
 
 - **Native Blood hosts (`NeroMath.dll`)**: Notepad++ plugin ABI, docking panel, Win32 file dialogs, atomic saves, and WebView2 COM integration written in Blood (`blood/src/`) with zero C shims.
-- **Continuous A4 worksheet** with approximate printable-area guides, shared print typography, live counters and actual PDF/browser print preview. The editor guides are not an exact WYSIWYG pagination promise.
+- **Two worksheet views**: separated A4 sheets by default, with automatic breaks at block boundaries, or a continuous sheet. Switching does not alter the worksheet. Oversized blocks grow the visual sheet instead of clipping; actual PDF/browser print preview remains authoritative.
 - **Autosave & recovery**: per-session drafts are saved atomically in `%LOCALAPPDATA%\NeroMath\drafts`. Recover the newest inactive session automatically or browse older drafts with the Drafts button. Legacy single-slot files are still readable.
 - **Rich content**: editable tables, local PNG/JPEG/WebP images (bounded and resampled), editable function graphs with a restricted math parser and raster output, v3 file format for rich content.
-- **145 mathematical symbols and templates** in eight categories, plus a docked mathematical keypad that stacks above the paper on narrow windows.
+- **Mathematical symbols and templates** including notebook-style cancellation and residual-value annotations, plus a docked mathematical keypad that stacks above the paper on narrow windows.
 - **Bilingual interface**: switch between Italian (`IT`) and English (`EN`) without reloading.
 - **Unified light, dark, and Notepad++ themes**, with quiet toolbar controls, SVG icons, and a calm bottom status bar.
 - **Keyboard shortcuts & accessibility**: `Ctrl+M` (inline formula), `Ctrl+Shift+M` (centered formula), `Ctrl+Shift+K` (keypad), `Ctrl+S` / `Ctrl+O` / `Ctrl+P`, `Ctrl+Shift+E` (exercise), `Esc` to return to text, ARIA `tablist` arrow-key navigation, and live status announcements.
@@ -71,6 +71,9 @@ node qa/standalone-adapter.cjs
 node vscode-extension/test/print-smoke.cjs
 node package-web.cjs
 node qa/web-portable.cjs
+node qa/pagination.cjs
+node qa/ribbon.cjs
+node qa/annotations.cjs
 .\package-editions.ps1
 ```
 
@@ -86,7 +89,7 @@ To package all tested editions, run `.\package-editions.ps1`. It verifies byte-i
 
 For isolated or portable use, set the process-local NEROMATH_DATA_DIR to an absolute writable directory; the native QA harness does this automatically so it cannot overwrite the normal recovery slot. Separate running sessions now use distinct recovery files. Active-session drafts are excluded from automatic recovery. The host enforces a 16 MiB UTF-8 message limit; the frontend bundle is generated during the build and is no longer tracked.
 
-1.0 release candidate, not a production-certified stable version. Windows is the tested native platform; the browser edition was verified offline on Windows Chrome/Edge. Ubuntu and macOS Chromium jobs are configured; consult actual CI results before claiming additional platforms. VS Code desktop extension is editor-portable; Windows GUI was tested, other desktop OS GUI validation is separate. Blood on Windows is experimental (`0.x`). Native DLL ABI, separate recovery sessions, WebView2 PDF printing, and editor QA were verified locally on Windows x64. Blood 0.0.28 has a reproducible unload-time runtime crash; the DLL is deliberately pinned until process exit. See [lifecycle evidence](docs/BLOOD-LIFECYCLE.md), [native bridge](docs/NATIVE-BRIDGE.md), and [1.0 release gates](docs/RELEASE-GATES.md).
+1.0 release candidate, not a production-certified stable version. Windows is the tested native platform; the browser edition was verified offline on Windows Chrome/Edge. Ubuntu and macOS Chromium jobs passed for RC1; consult current CI results before claiming additional platforms. VS Code desktop extension is editor-portable; Windows GUI was tested, other desktop OS GUI validation is separate. Blood on Windows is experimental (`0.x`). Native DLL ABI, separate recovery sessions, WebView2 PDF printing, and editor QA were verified locally on Windows x64. Blood 0.0.28 has a reproducible unload-time runtime crash; the DLL is deliberately pinned until process exit. See [lifecycle evidence](docs/BLOOD-LIFECYCLE.md), [native bridge](docs/NATIVE-BRIDGE.md), and [1.0 release gates](docs/RELEASE-GATES.md).
 
 ## License
 

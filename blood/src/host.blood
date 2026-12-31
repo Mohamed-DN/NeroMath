@@ -6,7 +6,7 @@ priv const STATE_WINDOW_NAME: str = "NeroMath.HostState"
 priv const PANEL_CLASS: str = "NeroMathBloodPanel"
 priv const APP_CLASS: str = "NeroMathStandaloneWindow"
 priv const APP_CLOSE_TIMER: u64 = 1234
-priv const VERSION_STR: str = "1.0.0 RC1 (Blood)"
+priv const VERSION_STR: str = "1.0.0 RC2 (Blood)"
 
 @repr(C)
 @derive(Copy)
