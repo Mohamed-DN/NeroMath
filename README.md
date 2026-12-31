@@ -1,98 +1,86 @@
 # NeroMath
 
-A visual offline mathematics worksheet editor. One shared editor, one portable .nmath file format, four editions (1.0 release candidate):
+**A visual math notebook for your desktop.**
 
-| Edition | Start here | PDF |
-|---|---|---|
-| **Standalone Windows x64** | Extract the standalone ZIP and double-click NeroMath.exe; no Notepad++ required. Blood native host. | Native WebView2 A4 PDF |
-| **Notepad++ plugin (Windows x64)** | Extract the plugin ZIP into the plugins directory or use the included portable installer. | Native WebView2 A4 PDF |
-| **VS Code desktop extension** (Windows/macOS/Linux) | Install the VSIX with Extensions: Install from VSIX..., then run NeroMath: Open New Worksheet. | Export printable A4 HTML or open the A4 preview, then print to PDF |
-| **Offline portable browser edition** (Windows/macOS/Linux) | Download the self-contained HTML and open it directly in a modern browser. No installation, local server or Node.js needed. Browser file API or download fallback. | Native browser print preview / Save as PDF |
+Write explanations, equations and calculations on the same A4 worksheet. Insert a fraction, limit or matrix from the symbol palette, fill in its fields and carry on typing. No need to memorise LaTeX commands.
 
-All four share the ProseMirror/MathLive editor, local fonts, .nmath format and capabilities for continuous writing, editable inline/centered formulas, drag/drop, search, editable tables, local raster images, editable function plots and draft recovery. The browser package embeds the same editor source with a strict hash-based CSP and offline font resources. Native Windows hosts are written in [Blood](https://github.com/anomalyco/blood); VS Code uses a thin JavaScript extension-host adapter. No LaTeX memorization, account, remote math service or subscription.
+[Download RC2](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.2) · [User guide](docs/USER-GUIDE.md) · [Italiano](docs/README.it.md) · [Build from source](docs/BUILD.md)
 
-Download each artifact and SHA256 manifest from [Releases](https://github.com/Mohamed-DN/NeroMath/releases). See [standalone usage](docs/STANDALONE.md), [offline browser usage](docs/portable-web.md), [VS Code usage](vscode-extension/README.md), [file format](docs/WORKSHEET-FORMAT.md) and [product roadmap](docs/PRODUCT-ROADMAP.md).
-![NeroMath worksheet](docs/images/editor.png)
+> Current release: **1.0.0-rc.2**, a release candidate. NeroMath is free, open source and designed for offline use.
 
-## Features
+![NeroMath worksheet — earlier editor preview](docs/images/editor.png)
 
-- **Native Blood hosts (`NeroMath.dll`)**: Notepad++ plugin ABI, docking panel, Win32 file dialogs, atomic saves, and WebView2 COM integration written in Blood (`blood/src/`) with zero C shims.
-- **Two worksheet views**: separated A4 sheets by default, with automatic breaks at block boundaries, or a continuous sheet. Switching does not alter the worksheet. Oversized blocks grow the visual sheet instead of clipping; actual PDF/browser print preview remains authoritative.
-- **Autosave & recovery**: per-session drafts are saved atomically in `%LOCALAPPDATA%\NeroMath\drafts`. Recover the newest inactive session automatically or browse older drafts with the Drafts button. Legacy single-slot files are still readable.
-- **Rich content**: editable tables, local PNG/JPEG/WebP images (bounded and resampled), editable function graphs with a restricted math parser and raster output, v3 file format for rich content.
-- **Mathematical symbols and templates** including notebook-style cancellation and residual-value annotations, plus a docked mathematical keypad that stacks above the paper on narrow windows.
-- **Bilingual interface**: switch between Italian (`IT`) and English (`EN`) without reloading.
-- **Unified light, dark, and Notepad++ themes**, with quiet toolbar controls, SVG icons, and a calm bottom status bar.
-- **Keyboard shortcuts & accessibility**: `Ctrl+M` (inline formula), `Ctrl+Shift+M` (centered formula), `Ctrl+Shift+K` (keypad), `Ctrl+S` / `Ctrl+O` / `Ctrl+P`, `Ctrl+Shift+E` (exercise), `Esc` to return to text, ARIA `tablist` arrow-key navigation, and live status announcements.
-- **Local offline resources**: `.nmath` v2 (with v1 import; v3 for rich content), clean Markdown export, and native A4 PDF export. The editor requires no remote math service; the browser QA asserts zero remote requests during the tested editing session.
+## Download
 
-![Docked keypad](docs/images/keyboard.png)
+Choose the edition that fits your workflow. All four use the same editor and editable `.nmath` document format.
 
-![Dark theme](docs/images/dark.png)
+| Edition | Platform | Download |
+| --- | --- | --- |
+| Portable HTML (no installation) | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-web.html) |
+| Standalone app | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-standalone-x64.zip) |
+| Notepad++ plugin | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-x64.zip) |
+| VS Code extension | Windows, macOS, Linux desktop | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-vscode-1.0.0-rc.2.vsix) |
 
-## Install the Notepad++ plugin
+[SHA-256 checksums](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-SHA256SUMS.txt) · [All releases](https://github.com/Mohamed-DN/NeroMath/releases)
 
-1. Download the Windows x64 ZIP from [Releases](https://github.com/Mohamed-DN/NeroMath/releases) (or build locally with `build.ps1`).
-2. Save your documents and close Notepad++.
-3. Copy the `NeroMath` folder into the Notepad++ plugins directory (typically `C:\Program Files\Notepad++\plugins`). Keep `NeroMath.dll` and the `assets` folder together.
-4. Open Notepad++ and choose **Plugins > NeroMath > Apri editor matematico** (`Ctrl+Alt+M`).
+**Not sure which one to choose?** Start with the portable HTML. Save it locally and open it in a desktop browser. It works offline and needs no server, account or Node.js runtime.
 
-**Portable / no administrator:** extract the official x64 Notepad++ portable ZIP to a directory you own, then run the release's Install-NeroMath.ps1 from its extracted NeroMath folder:
+## Get started
 
-    .\Install-NeroMath.ps1 -NotepadPlusPlusDirectory "$HOME\Apps\Notepad++"
+- **Portable HTML:** download the file, then open it in Chrome or Edge (Chromium also tested). Start typing.
+- **Standalone:** extract the ZIP, keep `assets` beside `NeroMath.exe`, and launch the executable.
+- **Notepad++:** close Notepad++, install the extracted plugin folder, then open **Plugins > NeroMath > Apri editor matematico** (`Ctrl+Alt+M`). See the [installation instructions](docs/USER-GUIDE.md#install).
+- **VS Code:** install the VSIX using **Extensions: Install from VSIX...**, then run **NeroMath: Open New Worksheet** from the Command Palette.
 
-The installer validates the target architecture, refuses a running editor, stages the copy and preserves the previous plugin. It does not elevate privileges, disable security settings or install into an unrelated directory. Use -WhatIf to preview. A Program Files installation may require administrator approval.
+The two native Windows editions require Microsoft Edge WebView2 Runtime. They are currently unsigned; verify the downloaded hashes and follow your organisation's security policy.
 
-The DLL is currently unsigned: Windows may warn about an unknown publisher. Verify the SHA-256 from the release, inspect the source or build locally; do not disable SmartScreen, organization policy or antivirus. Authenticode signing requires an appropriate signing certificate and is not included yet.
+## Your first worksheet
 
-Requires 64-bit Notepad++ and the Microsoft Edge WebView2 Runtime. Automatic dock expansion is guarded for Notepad++ 8.8.5; on other releases resize the docked panel manually.
+1. Click the paper and write a title, an exercise or ordinary text.
+2. Insert an **Inline formula** (`Ctrl+M`) or **Centered formula** (`Ctrl+Shift+M`). Click a symbol or drag a template into the worksheet.
+3. Fill in the mathematical fields. Use **Annotations** to cross out a factor and write the remaining value above or below it.
+4. Press **Esc** to return to prose. New A4 pages appear as the document grows; switch **View** to **Continuous** if you prefer a single scroll.
+5. Save the editable `.nmath` file, then use **Preview** or **Export PDF** to produce a copy for submission.
 
-## Build and test
+VS Code exports printable HTML which you open in a browser to save as PDF. The portable browser edition uses the browser print dialog; both Windows native editions provide WebView2 PDF export.
 
-Prerequisites: Windows x64, [Blood](https://github.com/anomalyco/blood) (`0.0.28`), LLVM/Clang 16+ (`clang.exe`, `lld-link.exe`), Visual Studio Build Tools 2022 (C++ desktop workload + Windows SDK), Node.js, npm, and Microsoft Edge / WebView2 Runtime.
+[Read the complete user guide →](docs/USER-GUIDE.md)
 
-Run from the repository root:
+## What you can do
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
-npm ci --prefix qa --ignore-scripts
-node qa/word-smoke.cjs
-node qa/continuous-writing.cjs
-node qa/worksheet-validation.cjs
-node qa/rich-content.cjs
-node --test qa/plot-parser.test.mjs
-node qa/plot-render.cjs
-node qa/graph-worksheet.cjs
-cmd /c qa-native.cmd
-.\build-standalone.ps1 -SkipPluginBuild
-node qa/standalone-adapter.cjs
-.\qa\standalone-smoke.ps1
-.\package-vscode.ps1
-node vscode-extension/test/print-smoke.cjs
-node package-web.cjs
-node qa/web-portable.cjs
-node qa/pagination.cjs
-node qa/ribbon.cjs
-node qa/annotations.cjs
-.\package-editions.ps1
-```
+- Type text before, between and after math without breaking the flow.
+- Work on separated A4 pages (default) or in a continuous view.
+- Create fractions, roots, limits, derivatives, integrals, sums, matrices, systems, vectors and probability expressions from nine searchable symbol categories.
+- Mark algebraic steps by hand: cancellation, residual values, braces, boxed results and implication arrows.
+- Insert editable tables, local images and numerical function graphs.
+- Use the docked mathematical keypad, white or dark paper, zoom and Italian/English interface.
+- Save and reopen the same worksheet across editions, recover local drafts, and export Markdown or printable A4 documents.
 
-`build.ps1` downloads the pinned WebView2 SDK, bundles the ProseMirror/MathLive frontend, runs `blood check`, `blood lint`, and `blood test`, and builds `dist-v06/NeroMath/NeroMath.dll`.
+![Mathematical keypad — earlier editor preview](docs/images/keyboard.png)
 
-- `blood test` verifies protocol parsing, Markdown wrapping, theme color formatting, dock geometry, Win64 MSVC ABI struct sizes, path helpers, and COM handler layout.
-- `qa-native.cmd` builds `NativeQaBlood.exe` in Blood, loads `NeroMath.dll` dynamically to verify all 6 Notepad++ exports, dock registration, real WebView2-to-Scintilla messages, forged message rejection, isolated large autosave/clear, and clean shutdown, and runs a real WebView2 A4 `PrintToPdf` check (`qa/native-print.pdf`).
-- `qa/word-smoke.cjs` tests typing, inline/block math, drag/drop at an exact caret, autosave/recovery, multipage A4 guides, IT/EN switching, keyboard shortcuts, accessibility, themes, keypad layout, deduplication, and zero remote requests.
+## Documentation
 
-To package all tested editions, run `.\package-editions.ps1`. It verifies byte-identical editor bundle, CSS and MathLive across the native and VS Code deliverables, and verifies the shared editor embedded in the portable browser HTML, then generates the plugin ZIP, standalone ZIP, VSIX, single HTML, and SHA-256 manifest. The single-plugin `package.ps1` remains available. No repository write or automatic release upload is performed.
+| Guide | Purpose |
+| --- | --- |
+| [User guide (English)](docs/USER-GUIDE.md) | Installation, editing, symbols, annotations, graphs, saving and printing |
+| [Guida utente (Italiano)](docs/USER-GUIDE.it.md) | Complete Italian usage instructions |
+| [Standalone](docs/STANDALONE.md) / [Portable HTML](docs/portable-web.md) / [VS Code](vscode-extension/README.md) | Edition-specific details |
+| [Build and test](docs/BUILD.md) | Development setup, native build, QA and packaging |
+| [Worksheet format](docs/WORKSHEET-FORMAT.md) / [Function plots](docs/FUNCTION-PLOT.md) | Data format and plot syntax |
+| [Roadmap](docs/PRODUCT-ROADMAP.md) / [Release gates](docs/RELEASE-GATES.md) | Planned work and remaining stable-release checks |
 
-## Status
+## How it works
 
-For isolated or portable use, set the process-local NEROMATH_DATA_DIR to an absolute writable directory; the native QA harness does this automatically so it cannot overwrite the normal recovery slot. Separate running sessions now use distinct recovery files. Active-session drafts are excluded from automatic recovery. The host enforces a 16 MiB UTF-8 message limit; the frontend bundle is generated during the build and is no longer tracked.
+The same ProseMirror/MathLive frontend runs in the offline HTML, the VS Code extension and two native Windows hosts written in [Blood](https://github.com/anomalyco/blood). The native hosts integrate with WebView2; VS Code uses a thin JavaScript extension-host adapter. Formulas use LaTeX internally, but the normal workflow is visual.
 
-1.0 release candidate, not a production-certified stable version. Windows is the tested native platform; the browser edition was verified offline on Windows Chrome/Edge. Ubuntu and macOS Chromium jobs passed for RC1; consult current CI results before claiming additional platforms. VS Code desktop extension is editor-portable; Windows GUI was tested, other desktop OS GUI validation is separate. Blood on Windows is experimental (`0.x`). Native DLL ABI, separate recovery sessions, WebView2 PDF printing, and editor QA were verified locally on Windows x64. Blood 0.0.28 has a reproducible unload-time runtime crash; the DLL is deliberately pinned until process exit. See [lifecycle evidence](docs/BLOOD-LIFECYCLE.md), [native bridge](docs/NATIVE-BRIDGE.md), and [1.0 release gates](docs/RELEASE-GATES.md).
+Your documents stay local. The offline HTML embeds the editor, fonts and other required resources; no remote math service is used. Recovery storage is edition-specific, so save important worksheets as `.nmath`.
+
+## Release status and contributing
+
+RC2 passed the [Windows, Ubuntu and macOS CI matrix](https://github.com/Mohamed-DN/NeroMath/actions/runs/52938851190). The Blood executable and Notepad++ plugin are Windows x64 only. Browser/VS Code support does not mean every Linux distribution, browser or desktop configuration has been tested. On-screen A4 breaks are approximate; use the actual print preview before submission. The current Blood runtime requires the plugin DLL to remain loaded until process exit; see [lifecycle evidence](docs/BLOOD-LIFECYCLE.md).
+
+Bug reports and contributions are welcome. Use [Issues](https://github.com/Mohamed-DN/NeroMath/issues) and include the edition, version, OS, steps to reproduce and a small non-sensitive sample if relevant. See [Build and test](docs/BUILD.md) before submitting code.
 
 ## License
 
-NeroMath source: GPL-3.0-or-later. Third-party components retain their own licenses (see `licenses/` and `THIRD_PARTY.md`).
-
-[Documentazione in italiano](docs/README.it.md)
+NeroMath is licensed under the [GNU General Public License v3.0 or later](LICENSE). Third-party components retain their own licenses; see [THIRD_PARTY.md](THIRD_PARTY.md) and [licenses/](licenses/).

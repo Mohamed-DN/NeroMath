@@ -28,8 +28,10 @@ and Blood SDK dependencies have already been built. Distribution is
 and the Windows PE GUI subsystem metadata is set using editbin.exe.
 There is no C/C++ application launcher.
 
-Save opens a native dialog for every explicit save; automatic path reuse and
-Save As are future work.
+Save writes to the current accepted document path (or opens a native dialog
+for an unnamed worksheet). Save As always prompts for a destination. An
+unexpected external file change triggers an overwrite confirmation. See
+[native document identity](NATIVE-DOCUMENTS.md) and the [user guide](USER-GUIDE.md).
 
 Automated checks (after building):
 
