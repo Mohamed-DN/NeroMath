@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.0-rc.3 (release candidate)
+
+- Expanded searchable palette to 222 mathematical symbols and templates, with always-visible infinity and real-number shortcuts.
+- Compact inline equations without artificial outer margins; empty fields retain a usable click target.
+- One-click, undoable worksheet tidying; browser spelling support and optional offline Italian accent correction. Formula contents and code remain unchanged.
+- Regression coverage for palette, spacing, correction, formatting and annotation synchronization across the shared editor.
+
 ## 1.0.0-rc.2 (release candidate)
 
 - Default separate visual A4 sheets with automatic breaks at editable block boundaries; switch to a continuous worksheet without altering the document. Oversized blocks expand the visual sheet to avoid clipping. PDF print pagination remains authoritative.

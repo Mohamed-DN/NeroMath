@@ -6,7 +6,7 @@ NeroMath brings the same visual, offline mathematics worksheet to a VS Code edit
 
 Download the NeroMath .vsix file from [Releases](https://github.com/Mohamed-DN/NeroMath/releases). Choose **Extensions: Install from VSIX...** in the Command Palette, or:
 
-    code --install-extension NeroMath-vscode-1.0.0-rc.2.vsix
+    code --install-extension NeroMath-vscode-1.0.0-rc.3.vsix
 
 Open **NeroMath: Open New Worksheet** or right-click a .nmath file in the Explorer and choose **NeroMath: Open Worksheet**. Use **Apri/Open** for existing .nmath worksheets. Open and Save As use VS Code file dialogs; Save writes to the accepted current worksheet atomically, and asks before overwriting an outside edit. New clears the current file binding; the toolbar Markdown button exports Markdown, and Insert in file offers a target text editor or creates an untitled Markdown document. The interface supports Italian and English.
 

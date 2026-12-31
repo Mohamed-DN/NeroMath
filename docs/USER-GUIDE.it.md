@@ -2,19 +2,19 @@
 
 [README principale](../README.md) · [English](USER-GUIDE.md)
 
-NeroMath 1.0.0-rc.2 è un quaderno matematico visuale. Puoi scrivere testo e formule sullo stesso foglio A4, senza memorizzare comandi LaTeX. L'editor è uguale nelle quattro edizioni; cambiano installazione, salvataggio e stampa.
+NeroMath 1.0.0-rc.3 è un quaderno matematico visuale. Puoi scrivere testo e formule sullo stesso foglio A4, senza memorizzare comandi LaTeX. L'editor è uguale nelle quattro edizioni; cambiano installazione, salvataggio e stampa.
 
 ## Installazione
 
 ### Versione HTML portatile (Windows, macOS, Linux)
 
-1. [Scarica il file HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-web.html) e salvalo in una cartella del computer.
+1. [Scarica il file HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-web.html) e salvalo in una cartella del computer.
 2. Aprilo con Chrome, Edge o un browser desktop compatibile.
 3. Scrivi direttamente sul foglio. Non servono account, server, Node.js o connessione Internet dopo il download. Mantieni il file nella stessa posizione per facilitare il recupero delle bozze.
 
 ### Applicazione autonoma (Windows x64)
 
-1. [Scarica lo ZIP standalone](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-standalone-x64.zip) ed estrailo.
+1. [Scarica lo ZIP standalone](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-standalone-x64.zip) ed estrailo.
 2. Lascia la cartella `assets` accanto a `NeroMath.exe`.
 3. Apri l'eseguibile. Non occorre Notepad++.
 
@@ -22,7 +22,7 @@ NeroMath 1.0.0-rc.2 è un quaderno matematico visuale. Puoi scrivere testo e for
 
 ### Plugin Notepad++ (Windows x64)
 
-1. [Scarica lo ZIP del plugin](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-x64.zip) ed estrailo.
+1. [Scarica lo ZIP del plugin](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-x64.zip) ed estrailo.
 2. Salva i documenti aperti e chiudi Notepad++.
 3. Copia la cartella **NeroMath** nella cartella `plugins` di Notepad++. Il percorso tipico è:
 
@@ -40,10 +40,10 @@ Sostituisci il percorso con quello reale di Notepad++, controlla l'anteprima e r
 
 ### Estensione VS Code (Windows, macOS, Linux)
 
-1. [Scarica il file VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-vscode-1.0.0-rc.2.vsix).
+1. [Scarica il file VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-vscode-1.0.0-rc.3.vsix).
 2. In VS Code desktop (1.90 o successivo, secondo il manifest), apri la Command Palette e seleziona **Extensions: Install from VSIX...**. Scegli il file scaricato. Se hai il comando `code` disponibile puoi anche eseguire:
 
-       code --install-extension NeroMath-vscode-1.0.0-rc.2.vsix
+       code --install-extension NeroMath-vscode-1.0.0-rc.3.vsix
 
 3. Avvia **NeroMath: Open New Worksheet** dalla Command Palette.
 4. Per riaprire un file `.nmath` usa **Apri** nell'editor oppure il tasto destro sul file nell'Explorer, **NeroMath: Open Worksheet**.
@@ -52,9 +52,9 @@ L'estensione è distribuita tramite VSIX, non tramite Marketplace. Le modalità 
 
 ### Controlla il download
 
-Confronta l'hash SHA-256 del file scaricato con il [manifest ufficiale](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-SHA256SUMS.txt). Esempio PowerShell nella cartella Download:
+Confronta l'hash SHA-256 del file scaricato con il [manifest ufficiale](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-SHA256SUMS.txt). Esempio PowerShell nella cartella Download:
 
-    Get-FileHash .\NeroMath-1.0.0-rc.2-x64.zip -Algorithm SHA256
+    Get-FileHash .\NeroMath-1.0.0-rc.3-x64.zip -Algorithm SHA256
 
 Le edizioni native Windows sono ancora prive di firma digitale; l'hash verifica l'integrità, non l'identità dell'editore. Non disabilitare antivirus, SmartScreen o policy aziendali per installarle.
 
@@ -85,7 +85,7 @@ I comandi di integrazione specifici compaiono solo nelle edizioni che li support
 
 Puoi cliccare sui simboli per inserirli al cursore o trascinarli nel punto in cui stai scrivendo. Clicca su una formula già presente per modificarla; puoi riempire numeratore, denominatore, esponente e altri campi direttamente con mouse e tastiera. Anche Titolo, Esercizio, Linea e Paragrafo si possono trascinare.
 
-## Riordino e correzione (ramo di sviluppo)
+## Riordino e correzione
 
 **Riordina** normalizza spazi ripetuti e spazi prima della punteggiatura, rende più leggibili le etichette come `Risposta:` e `Soluzione:`. È una sola modifica annullabile con Ctrl+Z; non riscrive né calcola formule, non modifica blocchi di codice e non cambia le parole.
 
@@ -93,7 +93,7 @@ Puoi cliccare sui simboli per inserirli al cursore o trascinarli nel punto in cu
 
 ## Simboli e annotazioni
 
-Nel ramo di sviluppo corrente i pulsanti rapidi ∞, −∞, +∞ e ℝ sono sempre visibili, indipendentemente dalla categoria. Per scrivere il dominio di un polinomio, inserisci una formula in linea, scrivi D(f)= e clicca ℝ. Per un intervallo, cerca «intervallo» oppure usa Geometria e vettori: trovi intervalli aperti, chiusi, semiaperti e illimitati.
+I pulsanti rapidi ∞, −∞, +∞ e ℝ sono sempre visibili, indipendentemente dalla categoria. Per scrivere il dominio di un polinomio, inserisci una formula in linea, scrivi D(f)= e clicca ℝ. Per un intervallo, cerca «intervallo» oppure usa Geometria e vettori: trovi intervalli aperti, chiusi, semiaperti e illimitati.
 
 Le categorie sono **Base**, **Annotazioni**, **Analisi**, **Funzioni**, **Insiemi e logica**, **Matrici e sistemi**, **Greco**, **Probabilità**, **Geometria e vettori**. Cerca ad esempio «integrale definito», «radice», «matrice» o «derivata».
 

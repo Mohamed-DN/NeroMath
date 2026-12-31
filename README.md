@@ -4,9 +4,9 @@
 
 Write explanations, equations and calculations on the same A4 worksheet. Insert a fraction, limit or matrix from the symbol palette, fill in its fields and carry on typing. No need to memorise LaTeX commands.
 
-[Download RC2](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.2) · [User guide](docs/USER-GUIDE.md) · [Italiano](docs/README.it.md) · [Build from source](docs/BUILD.md)
+[Download RC3](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.3) · [User guide](docs/USER-GUIDE.md) · [Italiano](docs/README.it.md) · [Build from source](docs/BUILD.md)
 
-> Current release: **1.0.0-rc.2**, a release candidate. NeroMath is free, open source and designed for offline use.
+> Current release: **1.0.0-rc.3**, a release candidate. NeroMath is free, open source and designed for offline use.
 
 ![NeroMath worksheet — earlier editor preview](docs/images/editor.png)
 
@@ -16,12 +16,12 @@ Choose the edition that fits your workflow. All four use the same editor and edi
 
 | Edition | Platform | Download |
 | --- | --- | --- |
-| Portable HTML (no installation) | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-web.html) |
-| Standalone app | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-standalone-x64.zip) |
-| Notepad++ plugin | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-x64.zip) |
-| VS Code extension | Windows, macOS, Linux desktop | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-vscode-1.0.0-rc.2.vsix) |
+| Portable HTML (no installation) | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-web.html) |
+| Standalone app | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-standalone-x64.zip) |
+| Notepad++ plugin | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-x64.zip) |
+| VS Code extension | Windows, macOS, Linux desktop | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-vscode-1.0.0-rc.3.vsix) |
 
-[SHA-256 checksums](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.2/NeroMath-1.0.0-rc.2-SHA256SUMS.txt) · [All releases](https://github.com/Mohamed-DN/NeroMath/releases)
+[SHA-256 checksums](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.3/NeroMath-1.0.0-rc.3-SHA256SUMS.txt) · [All releases](https://github.com/Mohamed-DN/NeroMath/releases)
 
 **Not sure which one to choose?** Start with the portable HTML. Save it locally and open it in a desktop browser. It works offline and needs no server, account or Node.js runtime.
 
@@ -48,9 +48,9 @@ VS Code exports printable HTML which you open in a browser to save as PDF. The p
 
 ## What you can do
 
-- Type text before, between and after math without breaking the flow. Main adds compact inline math, one-click undoable tidying, browser spelling and optional local Italian accent correction.
+- Type text before, between and after math without breaking the flow. Includes compact inline math, one-click undoable tidying, browser spelling and optional local Italian accent correction.
 - Work on separated A4 pages (default) or in a continuous view.
-- Main branch: use 222 symbol and template entries across nine searchable categories, including fractions, roots, limits, derivatives, integrals, intervals, matrices, vectors and probability. The quick strip keeps ∞, −∞, +∞ and ℝ available in every category.
+- Use 222 symbol and template entries across nine searchable categories, including fractions, roots, limits, derivatives, integrals, intervals, matrices, vectors and probability. The quick strip keeps ∞, −∞, +∞ and ℝ available in every category.
 - Mark algebraic steps by hand: cancellation, residual values, braces, boxed results and implication arrows.
 - Insert editable tables, local images and numerical function graphs.
 - Use the docked mathematical keypad, white or dark paper, zoom and Italian/English interface.
@@ -77,7 +77,7 @@ Your documents stay local. The offline HTML embeds the editor, fonts and other r
 
 ## Release status and contributing
 
-RC2 passed the [Windows, Ubuntu and macOS CI matrix](https://github.com/Mohamed-DN/NeroMath/actions/runs/52938851190). The Blood executable and Notepad++ plugin are Windows x64 only. Browser/VS Code support does not mean every Linux distribution, browser or desktop configuration has been tested. On-screen A4 breaks are approximate; use the actual print preview before submission. The current Blood runtime requires the plugin DLL to remain loaded until process exit; see [lifecycle evidence](docs/BLOOD-LIFECYCLE.md).
+Release builds are validated by the [Windows, Ubuntu and macOS CI matrix](https://github.com/Mohamed-DN/NeroMath/actions/workflows/windows.yml). The Blood executable and Notepad++ plugin are Windows x64 only. Browser/VS Code support does not mean every Linux distribution, browser or desktop configuration has been tested. On-screen A4 breaks are approximate; use the actual print preview before submission. The current Blood runtime requires the plugin DLL to remain loaded until process exit; see [lifecycle evidence](docs/BLOOD-LIFECYCLE.md).
 
 Bug reports and contributions are welcome. Use [Issues](https://github.com/Mohamed-DN/NeroMath/issues) and include the edition, version, OS, steps to reproduce and a small non-sensitive sample if relevant. See [Build and test](docs/BUILD.md) before submitting code.
 
