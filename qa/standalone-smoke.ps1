@@ -60,6 +60,41 @@ try{
     if(!$p.WaitForExit(10000)){throw 'Standalone did not close in ten seconds.'}
     if($p.ExitCode -ne 0){throw "Standalone exit code $($p.ExitCode)"}
     Write-Host "Standalone production GUI resize ($before -> $after) and clean shutdown: OK"
+
+    # Exercise the actual standalone host, without attempting to automate
+    # a file dialog on somebody else's desktop. Only the disposable copy
+    # uses this synthetic HTML; shipped assets are unchanged.
+    $fixture=Join-Path $qa 'fixture'
+    $data=Join-Path $qa 'fixture-data'
+    New-Item -ItemType Directory -Force "$fixture\assets",$data | Out-Null
+    Copy-Item -LiteralPath "$dist\NeroMath.exe" -Destination "$fixture\NeroMath.exe"
+    Copy-Item -LiteralPath qa\standalone-fixture\index.html,qa\standalone-fixture\standalone-bridge.js -Destination "$fixture\assets"
+    $h=[IntPtr]::Zero
+    $old=$env:NEROMATH_DATA_DIR
+    try {
+        $env:NEROMATH_DATA_DIR=$data
+        $p=Start-Process -FilePath "$fixture\NeroMath.exe" -WorkingDirectory $fixture -WindowStyle Hidden -PassThru
+    } finally { $env:NEROMATH_DATA_DIR=$old }
+    $h=Wait-Until {
+        if($p.HasExited){throw "Standalone fixture exited early ($($p.ExitCode))"}
+        $window=[NeroMathStandaloneQAWin]::Find([uint32]$p.Id)
+        if($window -ne [IntPtr]::Zero){$window}
+    } 'standalone fixture HWND'
+    Wait-Until {
+        $r=[NeroMathStandaloneQAWin]::FindRenderer($h)
+        if($r -ne [IntPtr]::Zero -and [NeroMathStandaloneQAWin]::Text($r) -eq 'Standalone native QA ready'){$true}
+    } 'actual native app-mode bridge and small autosave' | Out-Null
+    $drafts=@(Get-ChildItem -LiteralPath "$data\drafts" -Filter 'draft-*.nmath' -File)
+    if($drafts.Count -ne 1 -or (Get-Content -Raw -LiteralPath $drafts[0].FullName) -notmatch 'Native standalone QA'){
+        throw 'Initial synthetic draft not stored by the native host.'
+    }
+    [NeroMathStandaloneQAWin]::PostMessage($h,0x10,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null
+    if(!$p.WaitForExit(10000)){throw 'Standalone fixture close timed out.'}
+    if($p.ExitCode -ne 0){throw "Standalone fixture exit code $($p.ExitCode)"}
+    if((Get-Content -Raw -LiteralPath $drafts[0].FullName) -notmatch 'Standalone close flush verified'){
+        throw 'Standalone close acknowledgement did not preserve the synthetic draft.'
+    }
+    Write-Host 'Standalone actual WebView2 host: Notepad++ commands rejected; native draft save and close flush verified.'
 } finally {
     # Never close any editor other than the synthetic process started here.
     if($p -and !$p.HasExited){

@@ -38,5 +38,7 @@ Automated checks (after building):
     node qa/standalone-adapter.cjs
 
 The default smoke launches only a disposable isolated application, verifies
-real WebView2 renderer geometry and clean exit. The headless browser test
+real WebView2 renderer geometry, clean exit, and a synthetic local-origin
+fixture exercising native draft save, rejection of Notepad++-only commands,
+and ordered close/autosave. The headless browser test
 verifies the app adapter's controls and ordered draft flush.
