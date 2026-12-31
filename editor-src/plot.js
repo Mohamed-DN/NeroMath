@@ -288,9 +288,15 @@ function ticks(min, max, target) {
   const from = Math.ceil(min / step - 1e-9);
   const to = Math.floor(max / step + 1e-9);
   const result = [];
-  for (let i = from; i <= to && result.length < 16; i++) {
+  // Tick indices can exceed safe integers for a narrow range far from zero.
+  // Bound iterations independently of floating-point index increments.
+  for (let offset = 0; offset < 16; offset++) {
+    const i = from + offset;
+    if (i > to) break;
     const n = i * step;
-    if (n >= min && n <= max) result.push(Math.abs(n) < step * 1e-10 ? 0 : n);
+    if (n >= min && n <= max && !result.includes(n)) {
+      result.push(Math.abs(n) < step * 1e-10 ? 0 : n);
+    }
   }
   return result;
 }
