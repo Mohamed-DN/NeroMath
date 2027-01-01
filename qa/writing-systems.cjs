@@ -21,8 +21,12 @@ const assert=require("node:assert/strict");
     assert.deepEqual(doc.doc.content.map(b=>(b.content||[]).map(t=>t.text).join("")),["مرحبا بالعالم","日本 ok"]);
     // Composition directly before and after an equation keeps the equation.
     await page.keyboard.press("Enter");await page.locator("#mathinline").click();
-    await page.waitForFunction(()=>document.activeElement.matches("math-field"));
-    await page.keyboard.type("x+1");await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>document.activeElement.shadowRoot?.activeElement);
+    // MathLive takes the keyboard a moment after the field is made; type like a person.
+    await page.waitForTimeout(250);
+    await page.keyboard.type("x+1",{delay:30});
+    await page.waitForFunction(()=>document.activeElement.value==="x+1");
+    await page.keyboard.press("Escape");
     await page.waitForFunction(()=>document.activeElement.matches(".ProseMirror"));
     for(const part of ["س","سل","سلام"])await cdp.send("Input.imeSetComposition",{text:part,selectionStart:part.length,selectionEnd:part.length});
     await cdp.send("Input.insertText",{text:"سلام"});
@@ -75,7 +79,7 @@ const assert=require("node:assert/strict");
     // Leaving an equation from its right end goes to the text seen on the right.
     for(const [index,side] of [[0,0],[1,2]]){
       await page.locator("math-field").nth(index).evaluate(f=>{f.focus();f.executeCommand("moveToMathfieldEnd");});
-      await page.waitForFunction(()=>document.activeElement.matches("math-field"));
+      await page.waitForFunction(()=>document.activeElement.shadowRoot?.activeElement);
       await page.keyboard.press("ArrowRight");
       await page.waitForFunction(()=>document.activeElement.matches(".ProseMirror"));await page.keyboard.type("3");
       const piece=(await project(page)).doc.content[index].content[side].text;
