@@ -8,6 +8,7 @@
 - Printed equations wider than the page continue on the next line instead of being cut.
 - Tab leaves the worksheet, so every control can be reached without a mouse. Better contrast with dark paper.
 - Windows application: sharp text on high-resolution screens, and a first window that fits the screen.
+- The last character of an equation is kept when you save or leave it at once.
 - Two windows open together no longer offer each other's draft.
 - Real Save and Open dialogs, damaged files, long prints, writing systems and accessibility are tested at every build.
 - The user guides explain the Windows warning about an unknown publisher.

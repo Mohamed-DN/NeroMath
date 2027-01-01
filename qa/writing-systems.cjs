@@ -25,7 +25,6 @@ const assert=require("node:assert/strict");
     // MathLive takes the keyboard a moment after the field is made; type like a person.
     await page.waitForTimeout(250);
     await page.keyboard.type("x+1",{delay:30});
-    await page.waitForFunction(()=>document.activeElement.value==="x+1");
     await page.keyboard.press("Escape");
     await page.waitForFunction(()=>document.activeElement.matches(".ProseMirror"));
     for(const part of ["س","سل","سلام"])await cdp.send("Input.imeSetComposition",{text:part,selectionStart:part.length,selectionEnd:part.length});

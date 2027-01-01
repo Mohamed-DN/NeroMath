@@ -690,7 +690,7 @@ function run(cmd){activeMath=null;if(cmd(view.state,view.dispatch,view))view.foc
 
 function markdown(){return serializeMarkdown(view.state.doc,T().incompleteErr);}
 
-function project(){let version=2;view.state.doc.descendants(n=>{if(["table","image","graph"].includes(n.type.name))version=3;});return {version,doc:view.state.doc.toJSON()};}
+function project(){activeMath?.commit();let version=2;view.state.doc.descendants(n=>{if(["table","image","graph"].includes(n.type.name))version=3;});return {version,doc:view.state.doc.toJSON()};}
 function importProject(raw,silent=false){
   try{
     const doc=decodeWorksheet(raw,schema,uid,T());
