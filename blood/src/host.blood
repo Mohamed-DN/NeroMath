@@ -6,7 +6,7 @@ priv const STATE_WINDOW_NAME: str = "NeroMath.HostState"
 priv const PANEL_CLASS: str = "NeroMathBloodPanel"
 priv const APP_CLASS: str = "NeroMathStandaloneWindow"
 priv const APP_CLOSE_TIMER: u64 = 1234
-priv const VERSION_STR: str = "1.0.0 RC2 (Blood)"
+priv const VERSION_STR: str = "1.0.0 (Blood)"
 
 @repr(C)
 @derive(Copy)
@@ -40,6 +40,10 @@ pub struct HostState {
     pub preview_path_ptr: u64
     pub pdf_busy: u32
     pub autosave_path_ptr: u64
+    pub crash_token: i64
+    pub restart_pending: u32
+    pub restarts: u32
+    pub offer_own_draft: u32
 }
 
 pub extern service HostSyms {
@@ -61,6 +65,8 @@ pub extern service HostSyms {
     fn on_new_window() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
     @c_symbol("neromath_on_web_message")
     fn on_web_message() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
+    @c_symbol("neromath_on_process_failed")
+    fn on_process_failed() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>;
     @c_symbol("neromath_on_pdf_done")
     fn on_pdf_done() -> std.ffi.CFn<fn(u64, i32, i32) -> i32>;
 }
@@ -212,6 +218,10 @@ priv fn get_or_init_state_mode(app_mode: u32) -> u64 needs { std.Unsafe, neromat
         preview_path_ptr: 0,
         pdf_busy: 0,
         autosave_path_ptr: 0,
+        crash_token: 0,
+        restart_pending: 0,
+        restarts: 0,
+        offer_own_draft: 0,
     }
     let st_ptr = std.hot.box_new<HostState>(move st)
     let _ = neromath.win32.Win32.set_window_long_ptr_w(state_window, neromath.win32.GWLP_USERDATA, st_ptr)
@@ -247,6 +257,9 @@ priv fn close_webview(st_ptr: u64) needs { std.Unsafe, neromath.com.ComCall } {
         }
         if st.registered_handlers & 4 != 0 {
             let _ = neromath.com.ComCall.hr_event_token(neromath.com.vtbl_slot(st.web, 35), st.web, st.message_token)
+        }
+        if st.registered_handlers & 8 != 0 {
+            let _ = neromath.com.ComCall.hr_event_token(neromath.com.vtbl_slot(st.web, 26), st.web, st.crash_token)
         }
     }
     if st.controller != 0 {
@@ -517,19 +530,31 @@ priv fn write_autosave(st_ptr: u64, text: str) needs { std.Unsafe, neromath.win3
     }
 }
 
-priv fn restore_autosave(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+priv fn restore_autosave(st_ptr: u64, after: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
     let path = autosave_path(st_ptr)
     if path.is_empty() {
         reply_web(st_ptr, "norestore|1")
         return
     }
     let dir = neromath.win32.parent_dir(path)
-    if neromath.win32.latest_draft(dir, false) is .Some(name) {
+    // The editor process died in this session: its own draft comes first.
+    let st = read_state(st_ptr)
+    if after.is_empty() && st.offer_own_draft != 0 {
+        write_state(st_ptr, HostState { offer_own_draft: 0, ..st })
+        if neromath.win32.read_utf8_file(path, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(content) {
+            reply_web(st_ptr, "restore|$content")
+            return
+        }
+    }
+    // Skip drafts that cannot be read, so one damaged file never hides the others.
+    let last = after.clone()
+    while neromath.win32.latest_draft(dir, false, last) is .Some(name) {
         let candidate = neromath.win32.join_path(dir, name)
         if neromath.win32.read_utf8_file(candidate, neromath.protocol.MAX_MESSAGE_BYTES) is .Some(content) {
             reply_web(st_ptr, "restore|$name|$content")
             return
         }
+        last = name
     }
     // Read legacy 0.6.0's single recovery slot without removing it.
     let legacy = neromath.win32.join_path(neromath.win32.parent_dir(dir), "autosave.nmath")
@@ -557,9 +582,9 @@ priv fn pick_draft(st_ptr: u64) needs { std.Unsafe, neromath.win32.Win32, neroma
 priv fn discard_draft(st_ptr: u64, name: str) needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
     let path = autosave_path(st_ptr)
     if path.is_empty() { return }
-    let .Some(pid) = neromath.win32.draft_pid(name) else { return }
+    let .Some((stamp, pid)) = neromath.win32.draft_id(name) else { return }
     // Never remove another running process's current recovery file.
-    if neromath.win32.draft_process_active(pid) { return }
+    if neromath.win32.draft_session_active(stamp, pid) { return }
     let candidate = neromath.win32.join_path(neromath.win32.parent_dir(path), name)
     let _ = neromath.win32.Win32.delete_file_w(neromath.win32.to_wide_nul(candidate))
 }
@@ -821,7 +846,7 @@ priv fn handle_web_message(st_ptr: u64, msg: str)
         .Ok(.Pdf) => save_pdf(st_ptr, false),
         .Ok(.PdfPreview) => save_pdf(st_ptr, true),
         .Ok(.Autosave(text)) => write_autosave(st_ptr, text),
-        .Ok(.Restore) => restore_autosave(st_ptr),
+        .Ok(.Restore(after)) => restore_autosave(st_ptr, after),
         .Ok(.ClearAutosave) => clear_autosave_file(st_ptr),
         .Ok(.PickDraft) => pick_draft(st_ptr),
         .Ok(.DiscardDraft(name)) => discard_draft(st_ptr, name),
@@ -872,11 +897,11 @@ pub fn on_nav_starting(_this: u64, _sender: u64, args: u64) -> i32 {
     provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
         let uri_ptr: u64 = 0
         let hr = neromath.com.ComCall.hr_out_u64(neromath.com.vtbl_slot(args, 3), args, mut uri_ptr)
-        if neromath.com.succeeded(hr) {
-            let uri = neromath.win32.read_wide_ptr(uri_ptr, 2048)
-            if !neromath.protocol.allowed_uri(uri) {
-                let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(args, 8), args, 1)
-            }
+        // An address that cannot be read is refused like a foreign one.
+        let allowed = neromath.com.succeeded(hr)
+            && neromath.protocol.allowed_uri(neromath.win32.read_wide_ptr(uri_ptr, 2048))
+        if !allowed {
+            let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(args, 8), args, 1)
         }
         if uri_ptr != 0 {
             neromath.win32.Win32.co_task_mem_free(uri_ptr)
@@ -890,6 +915,36 @@ pub fn on_new_window(_this: u64, _sender: u64, args: u64) -> i32 {
     if args == 0 { return neromath.com.S_OK }
     provide { std.Unsafe, neromath.com.ComCall } {
         let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(args, 6), args, 1)
+        neromath.com.S_OK
+    }
+}
+
+/// The editor runs in its own processes, which can end while the host lives.
+/// Restarting is left to a posted message: a callback must not close the
+/// browser that is calling it. Three restarts per session stop a crash loop.
+@c_fn("neromath_on_process_failed")
+pub fn on_process_failed(this: u64, _sender: u64, args: u64) -> i32 {
+    if args == 0 { return neromath.com.S_OK }
+    provide { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall } {
+        let st_ptr = neromath.com.handler_ctx(this)
+        if st_ptr == 0 { return neromath.com.S_OK }
+        let st = read_state(st_ptr)
+        if st.closing != 0 || st.panel == 0 || st.restart_pending != 0 { return neromath.com.S_OK }
+        let kind: i32 = -1
+        let hr = neromath.com.ComCall.hr_out_i32(neromath.com.vtbl_slot(args, 3), args, mut kind)
+        // 0 = browser process exited, 1 = page process exited.
+        if !neromath.com.succeeded(hr) || (kind != 0 && kind != 1) { return neromath.com.S_OK }
+        if st.close_requested != 0 { finish_app_close(st_ptr); return neromath.com.S_OK }
+        if st.restarts >= 3 {
+            close_webview(st_ptr)
+            show_error(st_ptr, "L'editor si è chiuso più volte. Riavvia NeroMath: la bozza è conservata.")
+            return neromath.com.S_OK
+        }
+        write_state(st_ptr, HostState { restart_pending: 1, restarts: st.restarts + 1, ..st })
+        if neromath.win32.Win32.post_message_w(st.panel, neromath.win32.WM_APP_RESTART, 0, 0) == 0 {
+            let now = read_state(st_ptr)
+            write_state(st_ptr, HostState { restart_pending: 0, ..now })
+        }
         neromath.com.S_OK
     }
 }
@@ -1020,9 +1075,16 @@ pub fn on_ctrl_created(this: u64, hr: i32, ctrl: u64) -> i32 {
             if neromath.com.succeeded(hr_msg) { registered_handlers = registered_handlers | 4 }
             neromath.com.release(msg_h)
         }
+        let crash_token: i64 = 0
+        let crash_h = neromath.com.new_handler(neromath.com.IID_PROCESS_FAILED, HostSyms.on_process_failed().raw(), st_ptr)
+        if crash_h != 0 {
+            let hr_crash = neromath.com.ComCall.hr_handler_token(neromath.com.vtbl_slot(web, 25), web, crash_h, mut crash_token)
+            if neromath.com.succeeded(hr_crash) { registered_handlers = registered_handlers | 8 }
+            neromath.com.release(crash_h)
+        }
         let with_web = read_state(st_ptr)
-        write_state(st_ptr, HostState { nav_token, popup_token, message_token, registered_handlers, ..with_web })
-        if registered_handlers != 7 {
+        write_state(st_ptr, HostState { nav_token, popup_token, message_token, crash_token, registered_handlers, ..with_web })
+        if registered_handlers != 15 {
             // Do not navigate if the local origin or popup guards were not installed.
             close_webview(st_ptr)
             show_error(st_ptr, "Registrazione eventi WebView2 non riuscita.")
@@ -1055,6 +1117,11 @@ pub fn on_env_created(this: u64, hr: i32, env: u64) -> i32 {
             return neromath.com.S_OK
         }
         let ctrl_h = neromath.com.new_handler(neromath.com.IID_CTRL_COMPLETED, HostSyms.on_ctrl_created().raw(), st_ptr)
+        if ctrl_h == 0 {
+            write_state(st_ptr, HostState { initializing: 0, ..st })
+            show_error(st_ptr, "Memoria insufficiente.")
+            return neromath.com.S_OK
+        }
         let h = neromath.com.ComCall.hr_u64_u64(neromath.com.vtbl_slot(env, 3), env, st.panel, ctrl_h)
         neromath.com.release(ctrl_h)
         if !neromath.com.succeeded(h) {
@@ -1121,7 +1188,12 @@ priv fn open_browser(st_ptr: u64)
     let cache = neromath.win32.join_path(app_dir, profile)
     let draft_dir = neromath.win32.join_path(app_dir, "drafts")
     neromath.win32.ensure_dir(draft_dir)
-    let autosave = neromath.win32.join_path(draft_dir, neromath.win32.new_draft_name())
+    neromath.win32.clean_draft_temps(draft_dir)
+    // A browser restarted after a crash keeps the draft of this session.
+    let kept = autosave_path(st_ptr)
+    let autosave = if kept.is_empty() {
+        neromath.win32.join_path(draft_dir, neromath.win32.new_draft_name())
+    } else { kept }
     neromath.win32.ensure_dir(cache)
 
     if !neromath.win32.path_exists(neromath.win32.join_path(assets, "index.html")) {
@@ -1141,6 +1213,12 @@ priv fn open_browser(st_ptr: u64)
     })
 
     let env_h = neromath.com.new_handler(neromath.com.IID_ENV_COMPLETED, HostSyms.on_env_created().raw(), st_ptr)
+    if env_h == 0 {
+        let now = read_state(st_ptr)
+        write_state(st_ptr, HostState { initializing: 0, ..now })
+        show_error(st_ptr, "Memoria insufficiente.")
+        return
+    }
     let started = neromath.win32.Win32.create_webview2_env(0, neromath.win32.to_wide_nul(cache), 0, env_h)
     neromath.com.release(env_h)
     if !neromath.com.succeeded(started) {
@@ -1148,6 +1226,25 @@ priv fn open_browser(st_ptr: u64)
         write_state(st_ptr, HostState { initializing: 0, ..now })
         show_error(st_ptr, "Runtime WebView2 non disponibile.")
     }
+}
+
+/// Replace the browser after its processes ended. The draft on disk is offered.
+priv fn restart_browser(st_ptr: u64)
+    needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms }
+{
+    let st = read_state(st_ptr)
+    if st.restart_pending == 0 || st.closing != 0 { return }
+    close_webview(st_ptr)
+    let cur = read_state(st_ptr)
+    let preview = cur.preview_path_ptr
+    write_state(st_ptr, HostState {
+        restart_pending: 0, offer_own_draft: 1, pdf_busy: 0, preview_path_ptr: 0, ..cur
+    })
+    neromath.win32.heap_dealloc(preview)
+    // An open that waited for the lost page has no answer any more.
+    std.hot.with_box_mut<neromath.document.Identity, ()>(cur.document, |mut i| { neromath.document.reject(mut i) })
+    open_browser(st_ptr)
+    resize_panel(st_ptr)
 }
 
 // ── Panel window procedure & menu commands ──────────────────────────────────────────────────
@@ -1204,6 +1301,44 @@ pub fn panel_wnd_proc(hwnd: u64, msg: u32, wp: u64, lp: i64) -> i64 {
                     done.pending_queue, |q| neromath.pending.waiting(q),
                 ) ?? false) {
                     let _ = neromath.win32.Win32.post_message_w(hwnd, neromath.win32.WM_APP_MSG, 0, 0)
+                }
+            }
+            return 0
+        }
+        if msg == neromath.win32.WM_APP_RESTART {
+            // Forged messages do nothing: only on_process_failed sets the flag.
+            if wp == 0 && lp == 0 && st_ptr != 0 { restart_browser(st_ptr) }
+            return 0
+        }
+        if msg == neromath.win32.WM_SETFOCUS && st_ptr != 0 {
+            // Give the keyboard back to the page when the window is activated.
+            let st = read_state(st_ptr)
+            if st.closing == 0 && st.controller != 0 {
+                let _ = neromath.com.ComCall.hr_i32(neromath.com.vtbl_slot(st.controller, 12), st.controller, 0)
+            }
+            return 0
+        }
+        if msg == neromath.win32.WM_MOVE && st_ptr != 0 {
+            let st = read_state(st_ptr)
+            if st.closing == 0 && st.controller != 0 {
+                let _ = neromath.com.ComCall.hr_void(neromath.com.vtbl_slot(st.controller, 23), st.controller)
+            }
+            return 0
+        }
+        if msg == neromath.win32.WM_DPICHANGED && st_ptr != 0 {
+            let st = read_state(st_ptr)
+            if st.app_mode != 0 && st.panel == hwnd && lp != 0 {
+                // Any program can post this message with a made-up pointer, so
+                // Windows copies the rectangle and reports a bad address.
+                let r = neromath.win32.Rect { left: 0, top: 0, right: 0, bottom: 0 }
+                let ok = neromath.win32.Win32.read_process_memory(
+                    neromath.win32.Win32.get_current_process(), lp.to_u64(), mut r, std.mem.size_of<neromath.win32.Rect>(), 0,
+                )
+                if ok != 0 && r.right > r.left && r.bottom > r.top && r.left > -32768 && r.top > -32768 && r.right < 32768 && r.bottom < 32768 {
+                    let _ = neromath.win32.Win32.set_window_pos(
+                        hwnd, 0, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                        neromath.win32.SWP_NOZORDER | neromath.win32.SWP_NOACTIVATE,
+                    )
                 }
             }
             return 0
@@ -1412,8 +1547,25 @@ pub fn exp_is_unicode() -> i32 {
     1
 }
 
+/// Open at the same visible size on every screen scale, never larger than the
+/// space above the taskbar.
+priv fn fit_first_window(app: u64) needs { neromath.win32.Win32 } {
+    let dpi = neromath.win32.Win32.get_dpi_for_window(app)
+    let area = neromath.win32.Rect { left: 0, top: 0, right: 0, bottom: 0 }
+    if neromath.win32.Win32.system_parameters_rect(neromath.win32.SPI_GETWORKAREA, 0, mut area, 0) == 0 { return }
+    let r = neromath.protocol.first_window(dpi, area)
+    if r.right <= r.left || r.bottom <= r.top { return }
+    let _ = neromath.win32.Win32.set_window_pos(
+        app, 0, r.left, r.top, r.right - r.left, r.bottom - r.top,
+        neromath.win32.SWP_NOZORDER | neromath.win32.SWP_NOACTIVATE,
+    )
+}
+
 /// Standalone native Windows UI; Notepad++ is not loaded or emulated.
 pub fn run_standalone() -> u8 needs { std.Unsafe, neromath.win32.Win32, neromath.com.ComCall, neromath.com.ComBaseSyms, HostSyms } {
+        // Before any window exists. Without it Windows stretches a small picture
+        // of the app on screens above 100% and the text is blurred.
+        let _ = neromath.win32.Win32.set_process_dpi_awareness_context(neromath.win32.DPI_PER_MONITOR_V2)
         let st_ptr = get_or_init_state_mode(1)
         if st_ptr == 0 { return 1 }
         let st = read_state(st_ptr)
@@ -1450,6 +1602,7 @@ pub fn run_standalone() -> u8 needs { std.Unsafe, neromath.win32.Win32, neromath
         )
         let cur = read_state(st_ptr)
         write_state(st_ptr, HostState { panel: app, label: lbl, class_registered: 1, ..cur })
+        fit_first_window(app)
         let _ = neromath.win32.Win32.show_window(app, neromath.win32.SW_SHOW)
         open_browser(st_ptr)
         resize_panel(st_ptr)

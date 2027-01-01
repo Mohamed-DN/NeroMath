@@ -507,6 +507,32 @@ priv fn run_dll_qa(dll_arg: str) -> u8
     if neromath.win32.write_utf8_atomic_checked(conflict, "unexpected recreation", fresh) { return 1 }
     if neromath.win32.path_exists(conflict) { return 1 }
     std.sys.Stdio.write_out("Native checked write preserves external edits and missing file on stale save: OK\n")?
+    // Windows gives the process ID of a dead session to another program. The
+    // draft of that session must be offered again; a live one must not.
+    let reuse_dir = neromath.win32.join_path(qa_data, "reuse")
+    neromath.win32.ensure_dir(reuse_dir)
+    let stale = "draft-1-$pid.nmath"
+    let live = neromath.win32.new_draft_name()
+    let older = "draft-1-4294967293.nmath"
+    for name in [older.clone(), stale.clone(), live.clone()] {
+        if !neromath.win32.write_utf8_atomic(neromath.win32.join_path(reuse_dir, name), "{}") { return 1 }
+    }
+    let orphan = neromath.win32.join_path(reuse_dir, "$stale.$stale.tmp")
+    let writing = neromath.win32.join_path(reuse_dir, "$live.$live.tmp")
+    if !neromath.win32.write_utf8_atomic(orphan, "{") || !neromath.win32.write_utf8_atomic(writing, "{") { return 1 }
+    neromath.win32.clean_draft_temps(reuse_dir)
+    let first = neromath.win32.latest_draft(reuse_dir, false, "") ?? ""
+    let second = neromath.win32.latest_draft(reuse_dir, false, first) ?? ""
+    let third = neromath.win32.latest_draft(reuse_dir, false, second) ?? ""
+    if first != stale || second != older || third != "" {
+        std.sys.Stdio.write_out("ERROR: recovery order with a reused PID was '$first', '$second', '$third'\n")?
+        return 1
+    }
+    if neromath.win32.path_exists(orphan) || !neromath.win32.path_exists(writing) {
+        std.sys.Stdio.write_out("ERROR: unfinished draft writes were not cleaned by owner\n")?
+        return 1
+    }
+    std.sys.Stdio.write_out("Recovery after PID reuse, order of older drafts and unfinished writes: OK\n")?
     let dll_path = full_path(dll_arg)
     let hmod = QaWin32.load_library_w(neromath.win32.to_wide_nul(dll_path))
     if hmod == 0 {
@@ -675,7 +701,7 @@ priv fn run_dll_qa(dll_arg: str) -> u8
         let _ = QaWin32.dispatch_message_w(m)
 
         if stage == 0 {
-            if neromath.win32.latest_draft(draft_dir, true) is .Some(name) {
+            if neromath.win32.latest_draft(draft_dir, true, "") is .Some(name) {
                 auto_file = neromath.win32.join_path(draft_dir, name)
                 if (neromath.win32.read_utf8_file(auto_file, 4096) ?? "") != small {
                     std.sys.Stdio.write_out("ERROR: small native autosave mismatch\n")?
@@ -689,7 +715,7 @@ priv fn run_dll_qa(dll_arg: str) -> u8
                 }
                 write_qa(st_ptr, QaState { sci_replaced_ptr: 0, ..s })
                 if !neromath.win32.write_utf8_atomic(prior, prior_value) { return 1 }
-                if (neromath.win32.latest_draft(draft_dir, false) ?? "") != "draft-1-4294967294.nmath" {
+                if (neromath.win32.latest_draft(draft_dir, false, "") ?? "") != "draft-1-4294967294.nmath" {
                     std.sys.Stdio.write_out("ERROR: active draft leaked into recovery list\n")?
                     return 1
                 }
