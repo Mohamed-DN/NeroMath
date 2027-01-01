@@ -2,7 +2,8 @@
 // The real standalone NeroMath.exe with the real Windows dialogs: Save, Save As,
 // Open, Markdown and PDF, every answer a person can give, a file changed by
 // somebody else, two windows at once, a killed process and a crashed editor.
-// Windows only. Build the standalone edition first.
+// Windows only. Build the standalone edition first. From an administrator prompt
+// WebView2 ignores the debugging port given here: set it as the workflow does.
 const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),net=require("node:net");
 const {spawn,execFileSync}=require("node:child_process");
 const {chromium}=require("playwright-core");
@@ -22,7 +23,7 @@ function dialog(app,action,file){
   return{title:/^title\|(.*)$/m.exec(out)?.[1].trim(),proposed:/^proposed\|(.*)$/m.exec(out)?.[1].trim()};
 }
 (async()=>{
-  const port=await freePort();
+  const port=Number(process.env.NERO_CDP_PORT)||await freePort();
   // Both windows share one WebView2 profile, so they must ask for the same port.
   const start=()=>{
     const app=spawn(exe,[],{cwd:path.dirname(exe),stdio:"ignore",env:{...process.env,NEROMATH_DATA_DIR:data,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:"--remote-debugging-port="+port}});

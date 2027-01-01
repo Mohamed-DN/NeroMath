@@ -53,7 +53,19 @@ jobs:
         shell: powershell
         run: .\qa\standalone-smoke.ps1
       - name: Test real Save, Open and recovery in the standalone application
-        run: node qa/windows-dialogs.cjs
+        shell: powershell
+        # The runner is an administrator, and WebView2 ignores the environment
+        # variable of an elevated program; the machine policy is honoured.
+        env:
+          NERO_CDP_PORT: '9339'
+        run: |
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          New-ItemProperty -Path $policy -Name 'NeroMath.exe' -Value "--remote-debugging-port=$env:NERO_CDP_PORT" -Force | Out-Null
+          node qa/windows-dialogs.cjs
+          $code = $LASTEXITCODE
+          Remove-ItemProperty -Path $policy -Name 'NeroMath.exe'
+          exit $code
       - name: Upload the screen of a failed dialog test
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
