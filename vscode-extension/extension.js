@@ -127,7 +127,11 @@ class WorksheetSession {
         const lock=vscode.Uri.joinPath(this.drafts,name+".lock");
         let active=false;
         try{
-          const bytes=await readFileBounded(lock);active=running(Number(decoder.decode(bytes)));
+          // A lock older than the last start of the computer has no live owner,
+          // even when its process ID now belongs to another program.
+          const started=Date.now()-require("node:os").uptime()*1000;
+          const since=(await vscode.workspace.fs.stat(lock)).mtime;
+          const bytes=await readFileBounded(lock);active=since>=started-5000&&running(Number(decoder.decode(bytes)));
         }catch(error){if(error?.code!=="FileNotFound")continue;}
         if(active)continue;
         const uri=vscode.Uri.joinPath(this.drafts,name);
@@ -136,6 +140,15 @@ class WorksheetSession {
       }catch{}
     }
     return candidates.sort((a,b)=>b.mtime-a.mtime);
+  }
+  // Newest readable draft after `name`. A damaged file must not hide the others.
+  async offerLatest(id,name){
+    const items=await this.draftsList();
+    const start=name==="1"?0:items.findIndex(item=>item.name===name)+1;
+    if(name==="1"||start>0)for(const item of items.slice(start)){
+      try{await this.offer(id,item);return;}catch{}
+    }
+    await this.offer(id);
   }
   async offer(id,item){
     if(!item){this.reply(id,"norestore|1");return;}
@@ -166,7 +179,7 @@ class WorksheetSession {
           await this.stageLoad(id,uri);
           return;
         }
-        await this.offer(id,(await this.draftsList())[0]);return;
+        await this.offerLatest(id,payload);return;
       }
       case "pickdraft":{
         const items=await this.draftsList();

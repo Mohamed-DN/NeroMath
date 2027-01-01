@@ -5,6 +5,7 @@ import {serializeMarkdown,renderPrintDocument} from "./export.js";
 import {groups} from "./palette.js";
 import {polishWorksheet,correctTypedSpace} from "./polish.js";
 import {MathView} from "./math-view.js";
+import {isRtl,withDirection} from "./direction.js";
 import {mime,moveMime,parseTool} from "./transfer.js";
 import {Schema} from "prosemirror-model";
 import {EditorState,Plugin,Selection,TextSelection} from "prosemirror-state";
@@ -100,11 +101,12 @@ const A4_HEIGHT_PX=297*96/25.4, MAX_HOST_BYTES=16777216;
 const mathSpec=inline=>({
   inline,group:inline?"inline":"block",atom:true,selectable:true,draggable:true,
   attrs:{latex:{default:""},id:{default:""}},
-  toDOM(node){return [inline?"span":"div",{"data-neromath":inline?"inline":"block","data-latex":node.attrs.latex,"data-mathid":node.attrs.id},node.attrs.latex];},
+  toDOM(node){return [inline?"span":"div",{dir:"ltr","data-neromath":inline?"inline":"block","data-latex":node.attrs.latex,"data-mathid":node.attrs.id},node.attrs.latex];},
   parseDOM:[{tag:(inline?"span":"div")+"[data-neromath='"+(inline?"inline":"block")+"']",getAttrs:el=>({latex:String(el.getAttribute("data-latex")||"").slice(0,16000),id:uid()})}]
 });
 let nodes=addListNodes(basic.spec.nodes.remove("image"),"paragraph block*","block").addBefore("text","math_inline",mathSpec(true)).append({math_block:mathSpec(false),image:imageSpec,graph:graphSpec}).append(safeTableNodes());
 let marks=basic.spec.marks.remove("link").append({underline:{parseDOM:[{tag:"u"}],toDOM(){return ["u",0];}}});
+nodes=withDirection(nodes);
 const schema=new Schema({nodes,marks});
 
 let documentName="",pendingSave=null,pendingOpen=null;
@@ -275,11 +277,13 @@ function runAutosave(){
   if(!hasContent(view.state.doc)){clearDraft();return;}
   const payload=JSON.stringify(project());
   if(new TextEncoder().encode(payload).length>MAX_HOST_BYTES){report(lang==="it"?"Bozza troppo grande (limite 16 MiB).":"Draft too large for autosave.","error");return;}
-  storageSet(STORAGE_DRAFT,payload);
   if(window.chrome?.webview){
+    // The host keeps one draft per session. A shared browser copy would offer
+    // the live draft of one window to another one.
     sendHost("autosave",payload);
-  }else if(autosaveEl){
-    autosaveEl.textContent=T().draftSaved;
+  }else{
+    storageSet(STORAGE_DRAFT,payload);
+    if(autosaveEl)autosaveEl.textContent=T().draftSaved;
   }
 }
 
@@ -293,14 +297,23 @@ function clearDraft(){
 }
 
 function offerRecovery(raw,name=""){
-  if(!raw||typeof raw!=="string")return;
+  if(!raw||typeof raw!=="string")return false;
   try{
     const doc=decodeWorksheet(raw,schema,uid,T());
-    if(!hasContent(doc))return;
+    if(!hasContent(doc))return false;
     pendingDraft=raw;pendingDraftName=name;
     if(recoveryText)recoveryText.textContent=T().recoveryText;
     if(recoveryBanner)recoveryBanner.hidden=false;
-  }catch{}
+    return true;
+  }catch{return false;}
+}
+// A damaged or empty draft must not hide an older good one. The host answers
+// with the next draft older than the named one; each name is asked only once.
+const refusedDrafts=new Set();
+function offerNamedRecovery(raw,name){
+  if(offerRecovery(raw,name)||refusedDrafts.has(name)||refusedDrafts.size>=200)return;
+  refusedDrafts.add(name);
+  sendHost("restore",name);
 }
 
 const uniqueMathIdPlugin=new Plugin({
@@ -392,6 +405,15 @@ const boundedRichPlugin=new Plugin({
     }catch{report(T().tooLarge,"error");return false;}
   }
 });
+// Tab that no cell or list uses leaves the worksheet. By itself the browser
+// would go to the first equation inside it, again and again, and somebody
+// without a mouse could never reach what follows. Start the browser's own move
+// from the end of the worksheet instead.
+function tabOut(state,dispatch,view){
+  const end=document.getElementById("worksheet-end");
+  if(dispatch&&view&&end)end.focus({preventScroll:true});
+  return false;
+}
 function makeState(doc){
   return EditorState.create({
     schema,
@@ -408,7 +430,7 @@ function makeState(doc){
         "Mod-Alt-1":setBlockType(schema.nodes.heading,{level:1}),
         "Mod-Alt-2":setBlockType(schema.nodes.heading,{level:2}),
         "Enter":chainCommands(splitListItem(schema.nodes.list_item),baseKeymap.Enter),
-        "Tab":chainCommands(goToNextCell(1),sinkListItem(schema.nodes.list_item)),
+        "Tab":chainCommands(goToNextCell(1),sinkListItem(schema.nodes.list_item),tabOut),
         "Shift-Tab":chainCommands(goToNextCell(-1),liftListItem(schema.nodes.list_item))
       }),
       keymap(baseKeymap),
@@ -431,7 +453,8 @@ function crossInlineMath(v,event){
   if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight")return false;
   const sel=v.state.selection;
   if(!(sel instanceof TextSelection)||!sel.empty)return false;
-  const forward=event.key==="ArrowRight";
+  // In Arabic and Hebrew text the next character is on the left.
+  const forward=(event.key==="ArrowRight")!==isRtl(sel.$head.parent);
   const adjacent=forward?sel.$head.nodeAfter:sel.$head.nodeBefore;
   if(adjacent?.type.name!=="math_inline")return false;
   const next=sel.head+(forward?adjacent.nodeSize:-adjacent.nodeSize);
@@ -960,7 +983,7 @@ localizePageMode();
         else sendHost("loadrejected","1");
         return;
       }
-      if(state==="restore"){const sep=msg.indexOf("|");const name=sep>0?msg.slice(0,sep):"";if(/^draft-[0-9]+-[0-9]+\.nmath$/.test(name))offerRecovery(msg.slice(sep+1),name);else offerRecovery(msg);return;}
+      if(state==="restore"){const sep=msg.indexOf("|");const name=sep>0?msg.slice(0,sep):"";if(/^draft-[0-9]+-[0-9]+\.nmath$/.test(name))offerNamedRecovery(msg.slice(sep+1),name);else offerRecovery(msg);return;}
       if(state==="norestore"){
         const local=storageGet(STORAGE_DRAFT);
         if(local)offerRecovery(local);

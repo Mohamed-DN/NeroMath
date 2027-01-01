@@ -1,4 +1,5 @@
 import {Selection,TextSelection} from "prosemirror-state";
+import {isRtl} from "./direction.js";
 import {mime,moveMime,parseTool} from "./transfer.js";
 
 export class MathView {
@@ -6,7 +7,7 @@ export class MathView {
     this.node=node;this.view=v;this.getPos=getPos;this.actions=actions;
     this.dom=document.createElement(node.type.name==="math_inline"?"span":"div");
     this.dom.className="math-node "+(node.type.name==="math_inline"?"inline-math":"block-math");
-    this.dom.contentEditable="false";this.dom.dataset.mathid=node.attrs.id;this.dom.dataset.empty=String(!node.attrs.latex.trim());
+    this.dom.dir="ltr";this.dom.contentEditable="false";this.dom.dataset.mathid=node.attrs.id;this.dom.dataset.empty=String(!node.attrs.latex.trim());
     this.field=document.createElement("math-field");
     this.field.mathVirtualKeyboardPolicy="manual";
     this.field.setAttribute("aria-label",actions.translate().mathAria);
@@ -28,7 +29,8 @@ export class MathView {
       const direction=e.detail?.direction;
       if(["forward","right","backward","left"].includes(direction)){
         e.preventDefault();
-        this.leave(direction==="backward"||direction==="left"?"backward":"forward");
+        const left=direction==="backward"||direction==="left";
+        this.leave(left!==this.inRtlText()?"backward":"forward");
       }
     });
     this.grip.addEventListener("dragstart",e=>{let p;try{p=this.getPos();}catch{return;}e.dataTransfer.setData(moveMime,JSON.stringify({id:this.node.attrs.id,pos:p}));e.dataTransfer.effectAllowed="move";e.stopPropagation();});
@@ -46,6 +48,9 @@ export class MathView {
   stopEvent(e){return e.target===this.field||this.field.contains(e.target)||e.composedPath?.().includes(this.field)||e.target===this.grip;}
   ignoreMutation(){return true;}
   destroy(){this.actions.deactivate(this);}
+  inRtlText(){
+    try{const parent=this.view.state.doc.resolve(this.getPos()).parent;return parent.inlineContent&&isRtl(parent);}catch{return false;}
+  }
   // Move to an actual text cursor at either equation boundary. An inline equation
   // occupies exactly one ProseMirror atom; its internal MathLive caret is separate.
   leave(direction="forward"){
