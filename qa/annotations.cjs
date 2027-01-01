@@ -1,9 +1,8 @@
 /** Exercise the real annotation palette and MathLive state, without requiring a native host. */
-const {chromium}=require("playwright-core");
+const {launch}=require("./browser.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("node:url");
 (async()=>{
-  const choice=process.env.NERO_BROWSER||"msedge";
-  const browser=await chromium.launch({...(choice==="chromium"?{}:{channel:choice}),headless:true,...(process.env.NERO_CHROMIUM_PATH?{executablePath:process.env.NERO_CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
+  const browser=await launch();
   try {
     const version=fs.readFileSync("RELEASE_LABEL","utf8").trim();
     const file=path.resolve(process.argv[2]||"dist-web/NeroMath-web-"+version+".html");

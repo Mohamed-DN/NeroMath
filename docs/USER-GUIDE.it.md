@@ -56,7 +56,14 @@ Confronta l'hash SHA-256 del file scaricato con il [manifest ufficiale](https://
 
     Get-FileHash .\NeroMath-1.0.0-rc.4-x64.zip -Algorithm SHA256
 
-Le edizioni native Windows sono ancora prive di firma digitale; l'hash verifica l'integrità, non l'identità dell'editore. Non disabilitare antivirus, SmartScreen o policy aziendali per installarle.
+#### Windows avvisa che l'editore è sconosciuto
+
+Il programma per Windows e il plugin non hanno una firma digitale, perché NeroMath è gratuito e una firma di solito è a pagamento. Al primo avvio di `NeroMath.exe` Windows può mostrare **PC protetto da Windows**.
+
+1. Scarica solo dalla [pagina ufficiale](https://github.com/Mohamed-DN/NeroMath/releases) e confronta l'hash come qui sopra. L'hash dice che il file è intero, non chi l'ha fatto.
+2. Se corrisponde, premi **Ulteriori informazioni** e poi **Esegui comunque**.
+
+Non spegnere antivirus o SmartScreen. Se il computer è gestito da una scuola o un'azienda e il pulsante manca, usa l'edizione HTML: si apre nel browser e non mostra l'avviso.
 
 ## Interfaccia
 

@@ -59,8 +59,10 @@
   function removeDraft(id) {
     try { writeDrafts(readDrafts().filter(r=>r.id!==id)); } catch {}
   }
-  function offerDraft() {
-    const record = readDrafts().filter(r=>!activeElsewhere(r.id)).sort((a,b)=>b.time-a.time)[0];
+  function offerDraft(after) {
+    const records = readDrafts().filter(r=>!activeElsewhere(r.id)).sort((a,b)=>b.time-a.time);
+    const index = after ? records.findIndex(r=>draftFile(r)===after) : -1;
+    const record = after && index<0 ? null : records[index+1];
     if (record) {
       recovery = record.id;
       emit("restore|" + draftFile(record) + "|" + record.raw);
@@ -172,7 +174,7 @@
         if(recovery===match?.[1])recovery=null;
         return;
       }
-      case "restore": queueMicrotask(offerDraft);return;
+      case "restore": queueMicrotask(()=>offerDraft(payload==="1"?"":payload));return;
       case "pickdraft": offerDraft();return;
       case "theme": emit("theme|#ffffff|#151515");return;
       case "sheet": case "expand": return;

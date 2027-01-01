@@ -1,4 +1,4 @@
-const { chromium } = require("playwright-core");
+const {launch}=require("./browser.cjs");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const fs = require("node:fs");
@@ -21,7 +21,7 @@ const server = http.createServer((req, res) => {
     let browser;
     try {
         await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-        browser = await chromium.launch({ channel: "msedge", headless: true });
+        browser = await launch();
         const page = await browser.newPage({ viewport: { width: 1200, height: 850 } });
         await page.addInitScript(() => {
             window.__messages = [];

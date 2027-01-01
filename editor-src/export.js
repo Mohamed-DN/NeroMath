@@ -1,4 +1,5 @@
 import {graphRaster,graphCaption} from "./graph.js";
+import {AUTO_BLOCKS} from "./direction.js";
 /** Worksheet output. The Markdown path uses the document model; PDF uses an
  * allowlisted MathML tree rendered from the current MathLive node views. */
 
@@ -116,6 +117,7 @@ function staticMath(node, viewDom) {
   const inline = node.type.name === "math_inline";
   const result = document.createElement(inline ? "span" : "div");
   result.className = "static-math " + (inline ? "static-inline" : "static-block");
+  result.dir = "ltr";
   try {
     const field = viewDom.querySelector('[data-mathid="' + CSS.escape(node.attrs.id) + '"] math-field');
     if (!field) throw new Error("Missing math field");
@@ -155,12 +157,13 @@ function printNode(node, viewDom) {
     return img;
   }
   if(node.type.name==="table"){
-    const table=document.createElement("table"),body=document.createElement("tbody");
+    const table=document.createElement("table"),body=document.createElement("tbody");table.dir="auto";
     node.forEach(row=>body.append(printNode(row,viewDom)));table.append(body);return table;
   }
   const tags = {table_row:"tr",table_header:"th",table_cell:"td",paragraph:"p",heading:"h"+node.attrs.level,horizontal_rule:"hr",hard_break:"br",
     ordered_list:"ol",bullet_list:"ul",list_item:"li",blockquote:"blockquote",code_block:"pre",doc:"div"};
   const result = document.createElement(tags[node.type.name] || "div");
+  if (AUTO_BLOCKS.has(node.type.name)) result.dir = "auto";
   if (node.type.name === "ordered_list") result.start = node.attrs.order;
   if(["table_cell","table_header"].includes(node.type.name)){result.colSpan=node.attrs.colspan;result.rowSpan=node.attrs.rowspan;}
   node.forEach(child => result.append(printNode(child, viewDom)));
@@ -168,6 +171,64 @@ function printNode(node, viewDom) {
   return result;
 }
 
+const breakable = new Set(["+","-","\u2212","\u00b1","\u2213","=","\u2260","<",">","\u2264","\u2265","\u2248","\u2261","\u2192","\u21d2","\u21d4","\u222a","\u2229","\u2228","\u2227","\u22c5","\u00d7",","]);
+
+/** Lines of `math`, cut before the operators of its outermost row. A comma
+ * stays at the end of its line. */
+function mathPieces(math) {
+  let row = math;
+  while (row.children.length === 1 && ["mrow","mstyle"].includes(row.children[0].localName) && !row.children[0].attributes.length) row = row.children[0];
+  const pieces = [[]];
+  for (const child of [...row.children]) {
+    const sign = child.localName === "mo" ? child.textContent.trim() : "";
+    const last = pieces[pieces.length - 1];
+    if (sign !== "," && breakable.has(sign) && last.length) pieces.push([child]);
+    else {
+      last.push(child);
+      if (sign === ",") pieces.push([]);
+    }
+  }
+  return pieces.filter(piece => piece.length);
+}
+
+/** MathML does not wrap in the browser, so an equation wider than its line
+ * would be cut by the edge of the paper. Let it continue on the next line at
+ * an operator; shrink only a single term that is still too wide. */
+function fitMath(destination) {
+  destination.classList.add("measuring");
+  try {
+    for (const holder of destination.querySelectorAll(".static-math")) {
+      const line = holder.closest("td,th,li,p,blockquote,div:not(.static-math)") || destination;
+      const style = getComputedStyle(line);
+      const room = line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      // A display equation is as wide as its line; what sticks out is only in scrollWidth.
+      const width = math => Math.max(math.getBoundingClientRect().width, math.scrollWidth - 1);
+      const math = holder.querySelector("math");
+      if (!math || room <= 0 || width(math) <= room) continue;
+      const pieces = mathPieces(math);
+      const parts = pieces.length < 2 ? [math] : pieces.map(piece => {
+        const part = document.createElementNS(mathNamespace, "math");
+        // Keep the spacing of an operator that now starts or ends a line.
+        for (const node of piece) if (node.localName === "mo" && breakable.has(node.textContent.trim()) && (node !== piece[0] || piece !== pieces[0])) node.setAttribute("form", "infix");
+        if (holder.classList.contains("static-block")) part.setAttribute("displaystyle", "true");
+        part.append(...piece);
+        return part;
+      });
+      if (parts.length > 1) holder.replaceChildren(...parts.flatMap(part => [part, document.createElement("wbr")]).slice(0, -1));
+      for (const part of parts) {
+        if (width(part) <= room) continue;
+        const size = document.createElementNS(mathNamespace, "mstyle");
+        size.append(...part.childNodes);
+        part.append(size);
+        for (let percent = 90; percent >= 30 && width(part) > room; percent -= 10) size.setAttribute("mathsize", percent + "%");
+      }
+    }
+  } finally {
+    destination.classList.remove("measuring");
+  }
+}
+
 export function renderPrintDocument(view, destination) {
   destination.replaceChildren(printNode(view.state.doc, view.dom));
+  fitMath(destination);
 }

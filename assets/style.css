@@ -23,6 +23,7 @@
   --border-strong:#cfd5df;
 
   --accent:#1f5ca8;
+  --accent-fill:#1f5ca8;
   --accent-hover:#184a89;
   --accent-soft:#e8f1fb;
   --accent-border:#9dc0ea;
@@ -58,8 +59,9 @@ body[data-theme=dark]{
   --border:#2d3340;
   --border-strong:#3d4555;
 
-  --accent:#4b8ee0;
-  --accent-hover:#3b7dd0;
+  --accent:#7db0f2;
+  --accent-fill:#2e6cbc;
+  --accent-hover:#275da3;
   --accent-soft:rgba(75,142,224,.18);
   --accent-border:#4b8ee0;
 
@@ -108,7 +110,7 @@ body{margin:0;color:var(--ink);background:var(--canvas-bg);-webkit-font-smoothin
 .brand-mark{
   display:inline-grid;place-items:center;
   width:20px;height:20px;border-radius:4px;
-  background:var(--accent);color:#fff;
+  background:var(--accent-fill);color:#fff;
   font:600 13px/1 var(--font-math);
 }
 
@@ -175,7 +177,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outlin
 }
 
 .primary{
-  background:var(--accent);color:#fff;border-color:var(--accent);
+  background:var(--accent-fill);color:#fff;border-color:var(--accent-fill);
   font-weight:550;padding:4px 10px;
 }
 .primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:#fff}
@@ -186,7 +188,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outlin
   background:var(--bg-surface);
 }
 #keyboard[aria-pressed=true]{
-  background:var(--accent);color:#fff;border-color:var(--accent);
+  background:var(--accent-fill);color:#fff;border-color:var(--accent-fill);
 }
 
 .view-options{
@@ -321,6 +323,9 @@ nav#tabs button[aria-selected=true]{
   position:relative;color:inherit;caret-color:var(--accent);
 }
 .ProseMirror p,.print-typeset p{margin:0 0 8px;min-height:1.5em}
+/* Each paragraph follows the direction of its own first letter (Arabic, Hebrew). */
+.ProseMirror :is(p,h1,h2,h3,h4,h5,h6),#printDocument :is(p,h1,h2,h3,h4,h5,h6){unicode-bidi:plaintext;text-align:start}
+#printDocument p.graph-caption{text-align:center}
 .ProseMirror h1{font-size:24px;margin:12px 0 8px;font-weight:700;letter-spacing:-0.01em}
 .ProseMirror h2{font-size:19.5px;margin:12px 0 6px;font-weight:700}
 .ProseMirror h3{font-size:17px;font-weight:600}
@@ -396,7 +401,7 @@ button[draggable=true]:active{cursor:grabbing}
 }
 #keygroups button:hover{color:var(--ink);border-color:var(--border-strong)}
 #keygroups button[aria-pressed=true]{
-  background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;
+  background:var(--accent-fill);color:#fff;border-color:var(--accent-fill);font-weight:600;
 }
 
 #keygrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
@@ -431,19 +436,22 @@ button[draggable=true]:active{cursor:grabbing}
 
 #printDocument{display:none}
 
+/* Printed typography. Outside @media print so that it can be measured first. */
+#printDocument{color:#111;font:16px/1.55 var(--font-doc)}
+#printDocument p{margin:0 0 8px;min-height:1.5em;white-space:pre-wrap;overflow-wrap:anywhere}
+#printDocument h1{font-size:24px;margin:12px 0 8px;font-weight:700;letter-spacing:-0.01em;break-after:avoid}
+#printDocument h2{font-size:19.5px;margin:12px 0 6px;font-weight:700;break-after:avoid}
+#printDocument hr{border:0;border-top:1px solid #222;margin:16px 0}
+.static-inline{display:inline;vertical-align:middle}
+.static-block{display:block;text-align:center;margin:9px 0;break-inside:avoid;font-size:23px}
+#printDocument pre{white-space:pre-wrap;font:10pt Consolas,monospace}
+#printDocument li p{margin:0}
+#printDocument.measuring{display:block;position:absolute;visibility:hidden;left:0;top:0;width:174mm}
 @media print{
   @page{size:A4;margin:18mm}
   body{background:white!important;color:#111!important;display:block!important;height:auto!important;overflow:visible!important}
   .workspace,#workarea,#canvas,.statusline,.page-guides{display:none!important}
-  #printDocument{display:block;color:#111;font:16px/1.55 var(--font-doc)}
-  #printDocument p{margin:0 0 8px;min-height:1.5em;white-space:pre-wrap;overflow-wrap:anywhere}
-  #printDocument h1{font-size:24px;margin:12px 0 8px;font-weight:700;letter-spacing:-0.01em;break-after:avoid}
-  #printDocument h2{font-size:19.5px;margin:12px 0 6px;font-weight:700;break-after:avoid}
-  #printDocument hr{border:0;border-top:1px solid #222;margin:16px 0}
-  .static-inline{display:inline;vertical-align:middle}
-  .static-block{display:block;text-align:center;margin:9px 0;break-inside:avoid;font-size:23px}
-  #printDocument pre{white-space:pre-wrap;font:10pt Consolas,monospace}
-  #printDocument li p{margin:0}
+  #printDocument{display:block}
 }
 
 @media(max-width:680px){
@@ -482,14 +490,14 @@ button[draggable=true]:active{cursor:grabbing}
 #image-alt{max-width:180px;padding:4px 7px;border:1px solid var(--border-strong);border-radius:5px;background:var(--bg-surface);color:var(--ink)}
 .ProseMirror table,#printDocument table{border-collapse:collapse;table-layout:fixed;width:100%;margin:12px 0}
 .ProseMirror th,.ProseMirror td,#printDocument th,#printDocument td{border:1px solid #9ca3af;padding:6px;vertical-align:top;min-width:36px;overflow-wrap:anywhere}
-.ProseMirror th,#printDocument th{font-weight:600;background:#9ca3af22;text-align:left}
+.ProseMirror th,#printDocument th{font-weight:600;background:#9ca3af22;text-align:start}
 .ProseMirror td p,.ProseMirror th p,#printDocument td p,#printDocument th p{margin:0}
 .ProseMirror .selectedCell{background:#9ca3af44}
 .worksheet-image,#printDocument img{display:block;max-width:100%;height:auto;margin:10px auto}
 .ProseMirror img.ProseMirror-selectednode{outline:2px solid var(--accent)}
+#printDocument th,#printDocument td{border:0.6pt solid #646464}
 @media print{
   #printDocument tr,#printDocument img{break-inside:avoid}
-  #printDocument th,#printDocument td{border:0.6pt solid #646464}
   #printDocument img{max-height:250mm;object-fit:contain}
 }
 
@@ -600,4 +608,4 @@ menclose[notation~="updiagonalstrike"][notation~="downdiagonalstrike"]{backgroun
 .static-inline{vertical-align:baseline}
 .tidy-btn{color:var(--accent);border:1px solid var(--accent-border);background:var(--accent-soft)}
 .preference-btn[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-border)}
-@media print{.static-inline{vertical-align:baseline}}
+.static-inline{vertical-align:baseline}

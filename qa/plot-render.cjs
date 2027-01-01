@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
+const {launch}=require("./browser.cjs");
 const plotSource = fs.readFileSync(path.resolve(__dirname,"../editor-src/plot.js"));
 const csp = "default-src 'self'; img-src 'self' data:; connect-src 'none'; script-src 'self'";
 const server = http.createServer((req,res)=>{
@@ -22,7 +22,7 @@ const server = http.createServer((req,res)=>{
   try {
     await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
     const origin="http://127.0.0.1:"+server.address().port;
-    browser=await chromium.launch({channel:"msedge",headless:true});
+    browser=await launch();
     const page=await browser.newPage();
     const external=[];
     await page.route("**/*",route=>{

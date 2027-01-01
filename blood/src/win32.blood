@@ -7,9 +7,18 @@ pub const WM_SIZE: u32 = 0x0005
 pub const WM_CLOSE: u32 = 0x0010
 pub const WM_DESTROY: u32 = 0x0002
 pub const WM_TIMER: u32 = 0x0113
+pub const WM_MOVE: u32 = 0x0003
+pub const WM_SETFOCUS: u32 = 0x0007
+pub const WM_DPICHANGED: u32 = 0x02E0
+/// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+pub const DPI_PER_MONITOR_V2: u64 = 0xFFFF_FFFF_FFFF_FFFC
+pub const SPI_GETWORKAREA: u32 = 0x0030
+pub const SWP_NOZORDER: u32 = 0x0004
+pub const SWP_NOACTIVATE: u32 = 0x0010
 pub const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000
 pub const CW_USEDEFAULT: i32 = -2147483648
 pub const WM_APP_MSG: u32 = 0x8000 + 42
+pub const WM_APP_RESTART: u32 = 0x8000 + 43
 pub const HWND_MESSAGE: u64 = 0xFFFF_FFFF_FFFF_FFFD
 pub const GWLP_USERDATA: i32 = -21
 
@@ -51,6 +60,8 @@ pub const CREATE_ALWAYS: u32 = 2
 pub const OPEN_EXISTING: u32 = 3
 pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080
 pub const MOVEFILE_REPLACE_EXISTING: u32 = 0x0000_0001
+/// Return only after the rename itself has reached the disk.
+pub const MOVEFILE_WRITE_THROUGH: u32 = 0x0000_0008
 
 pub const CP_ACP: u32 = 0
 pub const CP_UTF8: u32 = 65001
@@ -292,6 +303,10 @@ pub extern service Win32 {
     fn get_ancestor(hwnd: u64, flags: u32) -> u64 = "GetAncestor";
     fn enum_child_windows(parent: u64, cb: u64, lp: i64) -> i32 = "EnumChildWindows";
     fn get_class_name_w(hwnd: u64, @ptr mut buf: [u16], max_count: i32) -> i32 = "GetClassNameW";
+    fn set_process_dpi_awareness_context(context: u64) -> i32 = "SetProcessDpiAwarenessContext";
+    fn get_dpi_for_window(hwnd: u64) -> u32 = "GetDpiForWindow";
+    fn system_parameters_rect(action: u32, param: u32, mut out: Rect, flags: u32) -> i32 = "SystemParametersInfoW";
+    fn set_window_pos(hwnd: u64, after: u64, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32 = "SetWindowPos";
     fn load_cursor_w(instance: u64, name: u64) -> u64 = "LoadCursorW";
 
     // kernel32
@@ -300,6 +315,16 @@ pub extern service Win32 {
     fn heap_free(heap: u64, flags: u32, mem: u64) -> i32 = "HeapFree";
     fn get_current_process_id() -> u32 = "GetCurrentProcessId";
     fn get_system_time_as_file_time(@ptr mut time: [u32]) = "GetSystemTimeAsFileTime";
+    fn get_tick_count_64() -> u64 = "GetTickCount64";
+    fn get_process_times(
+        handle: u64,
+        @ptr mut created: [u32],
+        @ptr mut exited: [u32],
+        @ptr mut kernel: [u32],
+        @ptr mut user: [u32],
+    ) -> i32 = "GetProcessTimes";
+    fn get_current_process() -> u64 = "GetCurrentProcess";
+    fn read_process_memory(process: u64, addr: u64, mut out: Rect, size: u64, read: u64) -> i32 = "ReadProcessMemory";
     fn find_first_file_w(@ptr pattern: [u16], mut data: FindDataW) -> u64 = "FindFirstFileW";
     fn find_next_file_w(handle: u64, mut data: FindDataW) -> i32 = "FindNextFileW";
     fn find_close(handle: u64) -> i32 = "FindClose";
@@ -505,7 +530,7 @@ priv fn write_atomic(path: str, content: str, expected: Option<Option<str>>) -> 
         }
     }
     let w_dst = to_wide_nul(path)
-    if Win32.move_file_ex_w(w_tmp, w_dst, MOVEFILE_REPLACE_EXISTING) != 0 {
+    if Win32.move_file_ex_w(w_tmp, w_dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0 {
         return true
     }
     let _ = Win32.delete_file_w(w_tmp)
@@ -659,7 +684,8 @@ pub fn new_draft_name() -> str needs { Win32 } {
 }
 
 /// Strictly restrict draft IDs to generated basenames, never filesystem paths.
-pub fn draft_pid(name: str) -> Option<u32> {
+/// Returns the session start stamp (UTC FILETIME) and its process ID.
+pub fn draft_id(name: str) -> Option<(u64, u32)> {
     if !name.starts_with("draft-") || !name.ends_with(".nmath") || name.len() < 15 { return .None }
     let body = name[6..name.len() - 6]
     let split = body.find("-") catch { NotFound => return .None }
@@ -668,51 +694,121 @@ pub fn draft_pid(name: str) -> Option<u32> {
     if stamp == 0 || pid == 0 || pid > 4294967295 { return .None }
     // Reject signs, whitespace and alternate encodings accepted by numeric parsers.
     if name != "draft-$stamp-$pid.nmath" { return .None }
-    .Some(pid.to_u32())
+    .Some((stamp, pid.to_u32()))
 }
 
-pub fn draft_process_active(pid: u32) -> bool needs { Win32 } {
+priv fn file_time(parts: [u32]) -> u64 {
+    (parts[1].to_u64() << 32) | parts[0].to_u64()
+}
+
+/// UTC FILETIME of the last Windows start.
+priv fn boot_time() -> u64 needs { Win32 } {
+    let now: [u32; 2] = [0u32, 0u32]
+    Win32.get_system_time_as_file_time(mut now)
+    let up = Win32.get_tick_count_64() * 10000
+    let t = file_time(now)
+    if t > up { t - up } else { 0 }
+}
+
+/// Whether the session that created a draft is still running. Windows reuses
+/// process IDs, above all after a restart or a power cut: a process that
+/// started after the draft was named is another program, not its owner.
+pub fn draft_session_active(stamp: u64, pid: u32) -> bool needs { Win32 } {
     let handle = Win32.open_process(0x1000, 0, pid)
-    // ERROR_INVALID_PARAMETER: PID is not a running process; other errors are conservative.
-    if handle == 0 { return Win32.get_last_error() != 87 }
+    if handle == 0 {
+        // ERROR_INVALID_PARAMETER: PID is not a running process.
+        if Win32.get_last_error() == 87 { return false }
+        // Not inspectable. No session survives a restart of Windows.
+        return stamp >= boot_time()
+    }
     let code: u32 = 0
-    let ok = Win32.get_exit_code_process(handle, mut code)
+    let created: [u32; 2] = [0u32, 0u32]
+    let exited: [u32; 2] = [0u32, 0u32]
+    let kernel: [u32; 2] = [0u32, 0u32]
+    let user: [u32; 2] = [0u32, 0u32]
+    let has_code = Win32.get_exit_code_process(handle, mut code) != 0
+    let has_times = Win32.get_process_times(handle, mut created, mut exited, mut kernel, mut user) != 0
     let _ = Win32.close_handle(handle)
-    ok == 0 || code == 259
+    if has_code && code != 259 { return false }
+    !has_times || file_time(created) <= stamp
 }
 
-/// Find newest inactive session draft. QA may include its own active slot explicitly.
-pub fn latest_draft(dir: str, include_active: bool) -> Option<str> needs { Win32 } {
+/// Plain files in `dir` matching `pattern`, with their last-write time.
+priv fn list_files(dir: str, pattern: str) -> Vec<(str, u64)> needs { Win32 } {
+    let out: Vec<(str, u64)> = []
     let data = FindDataW {
         attributes: 0, creation: [0; 2], access: [0; 2], write: [0; 2],
         size_hi: 0, size_lo: 0, reserved0: 0, reserved1: 0, name: [0; 260], alternate: [0; 14],
     }
-    let pattern = join_path(dir, "draft-*.nmath")
-    let handle = Win32.find_first_file_w(to_wide_nul(pattern), mut data)
-    if handle == INVALID_HANDLE_VALUE { return .None }
-    let best: str = ""
-    let best_time: u64 = 0
+    let handle = Win32.find_first_file_w(to_wide_nul(join_path(dir, pattern)), mut data)
+    if handle == INVALID_HANDLE_VALUE { return out }
     loop {
         if (data.attributes & 16) == 0 {
-            let name = wide_slice_to_str(data.name)
-            if draft_pid(name) is .Some(pid) {
-                if include_active || !draft_process_active(pid) {
-                    let t = (data.write[1].to_u64() << 32) | data.write[0].to_u64()
-                    if best.is_empty() || t > best_time { best = name; best_time = t }
-                }
-            }
+            out.push((wide_slice_to_str(data.name), file_time(data.write)))
         }
         if Win32.find_next_file_w(handle, mut data) == 0 { break }
     }
     let _ = Win32.find_close(handle)
+    out
+}
+
+/// Find the newest inactive session draft, or the next one older than `after`
+/// when that is not empty. QA may include its own active slot explicitly.
+pub fn latest_draft(dir: str, include_active: bool, after: str) -> Option<str> needs { Win32 } {
+    let files = list_files(dir, "draft-*.nmath")
+    let limit: u64 = 0
+    if !after.is_empty() {
+        for f in files { if f.0 == after { limit = f.1 } }
+        if limit == 0 { return .None }
+    }
+    let best: str = ""
+    let best_time: u64 = 0
+    for f in files {
+        if draft_id(f.0) is .Some((stamp, pid)) {
+            // Equal times are ordered by name, so every draft is reached once.
+            let eligible = after.is_empty() || f.1 < limit || (f.1 == limit && f.0 < after)
+            let newer = best.is_empty() || f.1 > best_time || (f.1 == best_time && f.0 > best)
+            if eligible && newer && (include_active || !draft_session_active(stamp, pid)) {
+                best = f.0.clone()
+                best_time = f.1
+            }
+        }
+    }
     if best.is_empty() { .None } else { .Some(best) }
 }
 
+/// The session that was writing an atomic `.tmp` sibling of a draft.
+pub fn draft_temp_owner(name: str) -> Option<(u64, u32)> {
+    if !name.ends_with(".nmath.tmp") { return .None }
+    let split = name.find(".nmath.draft-") catch { NotFound => return .None }
+    if draft_id(name[0..split + 6]).is_none() { return .None }
+    draft_id(name[split + 7..name.len() - 4])
+}
+
+/// Remove unfinished draft writes left by a session that was cut off. Called
+/// only on the app's own draft directory, never beside the user's documents.
+pub fn clean_draft_temps(dir: str) needs { Win32 } {
+    for f in list_files(dir, "draft-*.tmp") {
+        if draft_temp_owner(f.0) is .Some((stamp, pid)) {
+            if !draft_session_active(stamp, pid) {
+                let _ = Win32.delete_file_w(to_wide_nul(join_path(dir, f.0)))
+            }
+        }
+    }
+}
+
+test "draft temporaries name both the draft and the writing session" {
+    assert draft_temp_owner("draft-5-42.nmath.draft-6-43.nmath.tmp") == .Some((6u64, 43u32))
+    assert draft_temp_owner("draft-5-42.nmath").is_none()
+    assert draft_temp_owner("homework.nmath.draft-6-43.nmath.tmp").is_none()
+    assert draft_temp_owner("draft-5-42.nmath.draft-6-043.nmath.tmp").is_none()
+}
+
 test "draft filenames forbid traversal or inappropriate identifiers" {
-    assert draft_pid("draft-132123456789-42.nmath") == .Some(42u32)
-    assert draft_pid("../draft-132123456789-42.nmath").is_none()
-    assert draft_pid("draft-1-42.nmath/../x").is_none()
-    assert draft_pid("draft-1-00042.nmath").is_none()
-    assert draft_pid("draft-0-42.nmath").is_none()
-    assert draft_pid("draft-1-4294967296.nmath").is_none()
+    assert draft_id("draft-132123456789-42.nmath") == .Some((132123456789u64, 42u32))
+    assert draft_id("../draft-132123456789-42.nmath").is_none()
+    assert draft_id("draft-1-42.nmath/../x").is_none()
+    assert draft_id("draft-1-00042.nmath").is_none()
+    assert draft_id("draft-0-42.nmath").is_none()
+    assert draft_id("draft-1-4294967296.nmath").is_none()
 }

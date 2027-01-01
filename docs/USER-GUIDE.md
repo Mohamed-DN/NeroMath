@@ -56,7 +56,14 @@ Compare the SHA-256 of your downloaded file to the corresponding line in the [re
 
     Get-FileHash .\NeroMath-1.0.0-rc.4-x64.zip -Algorithm SHA256
 
-The native Windows builds are unsigned; a checksum checks integrity, not publisher identity. Do not disable antivirus, SmartScreen or workplace policies to install them.
+#### Windows says the publisher is unknown
+
+The Windows application and the plugin have no digital signature, because NeroMath is free and a signature usually costs money. The first time you start `NeroMath.exe`, Windows may show **Windows protected your PC**.
+
+1. Download only from the [official page](https://github.com/Mohamed-DN/NeroMath/releases) and compare the checksum as above. It tells you that the file is intact, not who made it.
+2. If it matches, choose **More info**, then **Run anyway**.
+
+Do not turn off your antivirus or SmartScreen. If a school or company manages the computer and the button is missing, use the HTML edition: it opens in the browser and shows no warning.
 
 ## The workspace
 
@@ -165,7 +172,7 @@ These are editor shortcuts; a browser or host application may intercept some com
 | --- | --- |
 | Plugin does not appear | Notepad++ x64; correct plugins folder nesting; DLL and assets together; WebView2 Runtime |
 | Panel is narrow | Resize the dock or click Expand |
-| Windows warns about the publisher | Native RC4 is unsigned; verify the checksum and source, follow local security policy |
+| Windows warns about the publisher | See [Windows says the publisher is unknown](#windows-says-the-publisher-is-unknown) |
 | Portable document seems lost | Check Downloads or the Save dialog destination; open the same HTML in the same browser profile for recovery |
 | PDF looks different from the sheet | Use A4 print preview, adjust long blocks and disable browser headers |
 | Formula seems stuck | Press Esc, click or use an arrow key after the formula to return to text |

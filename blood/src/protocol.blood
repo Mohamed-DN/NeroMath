@@ -30,8 +30,8 @@ pub enum Request {
     PdfPreview
     /// Write a snapshot to the autosave slot.
     Autosave(str)
-    /// Ask for the autosave slot contents.
-    Restore
+    /// Ask for the newest recovery draft, or the next one older than the named draft.
+    Restore(str)
     /// Remove the autosave snapshot after an explicit save or discard.
     ClearAutosave
     PickDraft
@@ -75,7 +75,7 @@ pub fn parse(msg: str) -> Result<Request, Refusal> {
         "save" => .Ok(.SaveMarkdown(text)),
         "pdf" => .Ok(.Pdf),
         "autosave" => .Ok(.Autosave(text)),
-        "restore" => .Ok(.Restore),
+        "restore" => .Ok(.Restore(if text == "1" { "" } else { text })),
         "clearautosave" => .Ok(.ClearAutosave),
         "pickdraft" => .Ok(.PickDraft),
         "discarddraft" => .Ok(.DiscardDraft(text)),
@@ -147,6 +147,27 @@ pub fn dock_offset(window_height: i64, panel_height: i64) -> i64 {
     if offset <= 0 { -1 } else { offset }
 }
 
+/// Centered 1200 by 850 window at 96 dpi, scaled and kept inside `area`.
+pub fn first_window(dpi: u32, area: neromath.win32.Rect) -> neromath.win32.Rect {
+    let scale = if dpi < 96 || dpi > 960 { 96 } else { dpi.to_i32() }
+    let w = std.num.min(1200 * scale / 96, area.right - area.left)
+    let h = std.num.min(850 * scale / 96, area.bottom - area.top)
+    let left = area.left + (area.right - area.left - w) / 2
+    let top = area.top + (area.bottom - area.top - h) / 2
+    neromath.win32.Rect { left, top, right: left + w, bottom: top + h }
+}
+
+test "first window scales with the screen and stays inside it" {
+    let big = neromath.win32.Rect { left: 0, top: 0, right: 3840, bottom: 2110 }
+    let a = first_window(192, big)
+    assert a.right - a.left == 2400 && a.bottom - a.top == 1700 && a.left == 720
+    let laptop = neromath.win32.Rect { left: 0, top: 0, right: 1366, bottom: 728 }
+    let b = first_window(120, laptop)
+    assert b.left == 0 && b.top == 0 && b.right == 1366 && b.bottom == 728
+    let c = first_window(0, laptop)
+    assert c.right - c.left == 1200 && c.bottom == 728
+}
+
 test "allows only the bundled origin" {
     assert allowed_uri("https://neromath.local/index.html")
     assert !allowed_uri("https://neromath.local.evil.com/")
@@ -173,6 +194,8 @@ test "parses commands and refuses bad messages" {
     assert parse("pdf|1") == Result<Request, Refusal>.Ok(.Pdf)
     assert parse("saveproject|{}") == Result<Request, Refusal>.Ok(.SaveProject("{}"))
     assert parse("autosave|{}") == Result<Request, Refusal>.Ok(.Autosave("{}"))
+    assert parse("restore|1") == Result<Request, Refusal>.Ok(.Restore(""))
+    assert parse("restore|draft-1-2.nmath") == Result<Request, Refusal>.Ok(.Restore("draft-1-2.nmath"))
     assert parse("nopipe") == Result<Request, Refusal>.Err(.Malformed)
     assert parse("inline|") == Result<Request, Refusal>.Err(.Malformed)
     assert parse("evil|x") == Result<Request, Refusal>.Err(.Unsupported)

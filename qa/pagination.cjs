@@ -1,9 +1,8 @@
-const {chromium}=require("playwright-core");
+const {launch}=require("./browser.cjs");
 const {strict:assert}=require("node:assert");
 const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("node:url");
 (async()=>{
-  const choice=process.env.NERO_BROWSER||"msedge";
-  const browser=await chromium.launch({...choice==="chromium"?{}:{channel:choice},...(process.env.NERO_BROWSER_PATH?{executablePath:process.env.NERO_BROWSER_PATH}:{}),headless:true});
+  const browser=await launch();
   try {
     const page=await browser.newPage({viewport:{width:1200,height:850}});
     const file=path.resolve(process.argv[2]||"dist-web/NeroMath-web-"+fs.readFileSync("RELEASE_LABEL","utf8").trim()+".html");

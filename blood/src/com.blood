@@ -59,6 +59,11 @@ pub const IID_WEB_MESSAGE: neromath.win32.Guid = neromath.win32.Guid {
     hi: 0xD2CB_1EA0_8E89_078Eu64,
 }
 
+pub const IID_PROCESS_FAILED: neromath.win32.Guid = neromath.win32.Guid {
+    lo: 0x42D9_990B_79E0_AEA4u64,
+    hi: 0xF1C7_5B2E_CC0F_1DAAu64,
+}
+
 pub const IID_PRINT_PDF: neromath.win32.Guid = neromath.win32.Guid {
     lo: 0x4D5F_FD8E_CCF1_EF04u64,
     hi: 0x368C_1BE4_8309_DEB2u64,
@@ -81,6 +86,7 @@ pub extern service ComCall {
     @indirect fn hr_event_token(fp: u64, this: u64, value: i64) -> i32;
     @indirect fn hr_f64(fp: u64, this: u64, v: f64) -> i32;
     @indirect fn hr_out_u64(fp: u64, this: u64, mut out: u64) -> i32;
+    @indirect fn hr_out_i32(fp: u64, this: u64, mut out: i32) -> i32;
     @indirect fn hr_rect(fp: u64, this: u64, move r: neromath.win32.Rect) -> i32;
     @indirect fn hr_wstr(fp: u64, this: u64, @ptr s: [u16]) -> i32;
     @indirect fn hr_u64_u64(fp: u64, this: u64, a: u64, b: u64) -> i32;

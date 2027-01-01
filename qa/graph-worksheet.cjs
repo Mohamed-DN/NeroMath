@@ -1,4 +1,4 @@
-const {chromium}=require("playwright-core");
+const {launch}=require("./browser.cjs");
 const assert=require("node:assert/strict"),http=require("node:http"),fs=require("node:fs"),path=require("node:path");
 const root=path.resolve(__dirname,"../assets");
 const mime={".html":"text/html",".css":"text/css",".js":"application/javascript",".woff2":"font/woff2",".wav":"audio/wav",".woff":"font/woff"};
@@ -9,7 +9,7 @@ const server=http.createServer((req,res)=>{
 });
 (async()=>{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-  const browser=await chromium.launch({channel:"msedge",headless:true});
+  const browser=await launch();
   try{
     const page=await browser.newPage({viewport:{width:1300,height:1000}});
     const errors=[],remote=[];

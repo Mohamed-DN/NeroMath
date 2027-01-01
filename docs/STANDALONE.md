@@ -38,6 +38,7 @@ Automated checks (after building):
     powershell -NoProfile -File qa/standalone-smoke.ps1
     npm ci --prefix qa
     node qa/standalone-adapter.cjs
+    node qa/windows-dialogs.cjs
 
 The default smoke launches only a disposable isolated application, verifies
 real WebView2 renderer geometry, clean exit, and a synthetic local-origin

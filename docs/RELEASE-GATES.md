@@ -21,13 +21,39 @@ The target is a trustworthy everyday worksheet editor, not a feature-count score
 - RC1: offline single HTML tested directly via file:// on Windows Edge and Chrome; rich v3 roundtrip and printable graph/table/image verified. Browser CI matrix tests Ubuntu and macOS Chromium, not every distribution or browser.
 - RC1: document identity guard prevents stale dialog responses from replacing new edits; bounded and recovery-friendly autosave.
 
-## Remaining before stable 1.0
+## Closed for 1.0
 
-- Blood runtime: verified FreeLibrary/foreign-thread exit crashes even for a minimal pure Blood DLL and explicit runtime thread-leave. Keep the module pinned until the upstream runtime provides safe unload. The opaque state anchor no longer contains raw process memory addresses.
-- Full native Open/Save/Save As dialog automation and manual interoperability checks on supported platforms; native binding and preview are implemented. The VS Code edition explicitly exports printable HTML.
-- Authenticode certificate, signature and release provenance. SHA256 integrity is not a trusted publisher identity.
-- Longer sessions, broad Notepad++/WebView2 and Windows/DPI matrix, IME/Arabic input, screen-reader and accessibility manual checks, more extensive malformed-file fuzzing, crash/power-loss and concurrent-session tests.
-- Printed A4 pagination versus on-screen approximate guides for long documents, complex formulas, tables spanning pages and zoom. Native PDF/browser print preview is authoritative; uninterrupted editor guides are estimates.
-- Independent audit of remaining COM FFI and memory safety before declaring production-ready. The raw LPARAM bridge has already been replaced with a bounded typed FIFO and tested against forged messages; see NATIVE-BRIDGE.md.
+Each line names the test that runs at every build. Windows means the GitHub
+Windows runner with Edge and WebView2.
 
-Keep all public release claims tied to reproducible evidence; do not publish stable 1.0 until gates are addressed or explicitly accepted and documented.
+| Gate | Evidence |
+| --- | --- |
+| Open, Save and Save As dialogs | `qa/windows-dialogs.cjs` drives the real `NeroMath.exe`: cancel, accented names, overwrite refused and accepted, a file changed by another program, a damaged file, Markdown and PDF |
+| Killed program, crashed editor, two windows at once | Same test. The draft is offered after each |
+| Power cut | Files are replaced by a written-through rename and unfinished temporary files are removed. After a restart a reused process ID no longer hides a draft (`qa-native.cmd`). Pulling the plug of a real PC was not tried |
+| Damaged files | `qa/damaged-files.cjs`: 3,000 damaged worksheets; each one is refused with the open worksheet intact, or opens as a valid one. Damaged drafts do not hide older good ones |
+| Arabic, Hebrew and input methods | `qa/writing-systems.cjs`: typing, composition, arrow keys, lists and tables, on screen and on paper |
+| Long documents and A4 | `qa/long-print.cjs`: 250 blocks on 22 pages, each once and in order, the same at any zoom. Equations wider than the paper continue on the next line. The page lines on screen remain an estimate |
+| Accessibility | `qa/accessibility.cjs`: automatic WCAG A and AA rules, every control by keyboard |
+| COM code | [Review](COM-REVIEW.md) by the project, and `qa/webview2-abi.cjs` against the SDK header |
+
+## Accepted and documented
+
+- **No digital signature.** NeroMath has no budget. The user guides explain the
+  Windows warning. SignPath Foundation signs open source programs without
+  charge, but asks for one that is already released: its owner can apply after 1.0.
+- **The plugin stays in memory until Notepad++ closes.** Unloading a Blood 0.0.28
+  DLL crashes its host ([details](BLOOD-LIFECYCLE.md)).
+- **No outside audit** of the COM code.
+- **Not tried by hand:** a screen reader, a real Arabic keyboard, screens with
+  different scales side by side, sessions of many hours, old versions of
+  Notepad++ and WebView2.
+
+## Left for the release itself
+
+- The owner's yes to publish 1.0.
+- `RELEASE_LABEL`, the changelog title and the download links change to 1.0.0.
+- The release workflow adds GitHub's free build provenance, so that anyone can
+  check that a file was built from this repository.
+
+Keep all public release claims tied to reproducible evidence.
