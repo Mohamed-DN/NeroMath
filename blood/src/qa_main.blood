@@ -511,7 +511,7 @@ priv fn run_dll_qa(dll_arg: str) -> u8
     // draft of that session must be offered again; a live one must not.
     let reuse_dir = neromath.win32.join_path(qa_data, "reuse")
     neromath.win32.ensure_dir(reuse_dir)
-    let stale = "draft-1-$pid.nmath"
+    let stale = "draft-2-$pid.nmath"
     let live = neromath.win32.new_draft_name()
     let older = "draft-1-4294967293.nmath"
     for name in [older.clone(), stale.clone(), live.clone()] {
