@@ -1,0 +1,61 @@
+name: Publish verified NeroMath 1.0.0
+on:
+  push:
+    branches: ['release/1.0.0']
+    paths: ['.github/workflows/publish-1.0.0.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'Mohamed-DN/NeroMath' && github.ref == 'refs/heads/release/1.0.0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      attestations: read
+    timeout-minutes: 5
+    steps:
+      - name: Verify the exact successful build and publish its files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=Mohamed-DN/NeroMath
+          run=53187221973
+          sha=275d399d2e9bfb6905b2a1781659095ace5db4f6
+          tag=v1.0.0
+          artifact=18421131739
+          digest=84a502eb572e601f76c3212960a7759dae87197ff069821c19806f737e1d354a
+          test "$(gh api "repos/$repo/actions/runs/$run" --jq '[.head_sha,.head_branch,.conclusion] | join(" ")')" = "$sha main success"
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          gh api "repos/$repo/actions/artifacts/$artifact/zip" > verified.zip
+          echo "$digest  verified.zip" | sha256sum --check
+          mkdir artifact
+          unzip -q verified.zip -d artifact
+          cd artifact
+          sha256sum --check NeroMath-1.0.0-SHA256SUMS.txt
+          files=(NeroMath-1.0.0-x64.zip NeroMath-1.0.0-standalone-x64.zip NeroMath-vscode-1.0.0.vsix NeroMath-1.0.0-web.html NeroMath-1.0.0-SHA256SUMS.txt)
+          for f in "${files[@]}"; do gh attestation verify "$f" --repo "$repo" --source-digest "$sha"; done
+          cat > ../notes.md <<'NOTES'
+          The first stable NeroMath: a visual maths worksheet that works offline, in four editions.
+
+          **New since RC4**
+          - After a power cut or a crash the last draft is offered again, and a damaged draft no longer hides an older good one.
+          - Arabic and Hebrew follow the direction of the text, on screen and on paper.
+          - Printed equations wider than the page continue on the next line.
+          - Every control can be reached with the keyboard.
+          - The Windows application is sharp on high-resolution screens.
+
+          **Good to know**
+          - The Windows files have no digital signature, so Windows may warn about an unknown publisher. The [guide](https://github.com/Mohamed-DN/NeroMath/blob/main/docs/USER-GUIDE.md#windows-says-the-publisher-is-unknown) says what to do.
+          - To update the Notepad++ plugin, close Notepad++ first.
+          - A screen reader and a physical Arabic keyboard were not tried by hand. See the [full list](https://github.com/Mohamed-DN/NeroMath/blob/main/docs/RELEASE-GATES.md).
+
+          Guides: [English](https://github.com/Mohamed-DN/NeroMath/blob/main/docs/USER-GUIDE.md), [Italiano](https://github.com/Mohamed-DN/NeroMath/blob/main/docs/USER-GUIDE.it.md).
+
+          Created and maintained by Mohamed Abou El Seod. GPL-3.0-or-later, without warranty.
+          NOTES
+          gh release create "$tag" "${files[@]}" --repo "$repo" --target "$sha" --latest --title "NeroMath 1.0.0" --notes-file ../notes.md
