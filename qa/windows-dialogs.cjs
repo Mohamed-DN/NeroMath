@@ -20,7 +20,8 @@ const freePort=()=>new Promise(done=>{const s=net.createServer();s.listen(0,"127
 const running=new Set();
 function dialog(app,action,file){
   const out=execFileSync("powershell",["-NoProfile","-ExecutionPolicy","Bypass","-File","qa/windows-dialog.ps1","-ProcessId",String(app.pid),"-Action",action,...(file?["-Path",file]:[])],{encoding:"utf8",stdio:["ignore","pipe","inherit"]});
-  return{title:/^title\|(.*)$/m.exec(out)?.[1].trim(),proposed:/^proposed\|(.*)$/m.exec(out)?.[1].trim()};
+  return{title:/^title\|(.*)$/m.exec(out)?.[1].trim(),// Windows may hide the extension, as Explorer does.
+    proposed:/^proposed\|(.*)$/m.exec(out)?.[1].trim().replace(/\.(nmath|md|pdf)$/,"")};
 }
 (async()=>{
   const port=Number(process.env.NERO_CDP_PORT)||await freePort();
@@ -54,7 +55,7 @@ function dialog(app,action,file){
   await write(page,"Uno");
   await page.click("#saveproject");
   let d=dialog(app,"cancel");
-  assert.equal(d.proposed,"compito.nmath");
+  assert.equal(d.proposed,"compito");
   await feedback(page,/annullato/);
   assert.equal((await title(page)).dirty,"true");
   assert.deepEqual(fs.readdirSync(files),[]);
@@ -76,7 +77,7 @@ function dialog(app,action,file){
   fs.writeFileSync(second,"not to be lost");
   await write(page," tre");
   await page.click("#saveas");d=dialog(app,"fill",second);
-  assert.equal(d.proposed,"verifica è π.nmath");
+  assert.equal(d.proposed,"verifica è π");
   dialog(app,"no");dialog(app,"cancel");
   await feedback(page,/annullato/);
   assert.equal(read("secondo.nmath"),"not to be lost");
@@ -117,7 +118,7 @@ function dialog(app,action,file){
   console.log("Open: cancel, damaged file refused with the worksheet intact, good file: OK");
 
   await page.click("#save");d=dialog(app,"fill",path.join(files,"foglio.md"));
-  assert.equal(d.proposed,"compito.md");
+  assert.equal(d.proposed,"compito");
   await until(()=>/Uno due/.test(read("foglio.md")),"the Markdown file");
   await feedback(page,/Markdown/);
   await page.click("#pdf");dialog(app,"fill",path.join(files,"foglio.pdf"));
