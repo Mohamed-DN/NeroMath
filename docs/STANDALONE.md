@@ -3,7 +3,7 @@
 Run `NeroMath.exe` directly from the extracted portable folder. Keep the
 `assets` directory beside the executable. Notepad++ is not required.
 The Microsoft Edge WebView2 Runtime is required; the package does not
-install it or request elevation. This is an unsigned preview build.
+install it or request elevation. It has no digital signature.
 
 The standalone application uses the same Blood native WebView2 host
 and editor frontend as the Notepad++ plugin. It has its own resizable

@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 1.0.0
 
 - After a power cut or a restart the last draft is always offered, and a damaged draft no longer hides an older good one.
 - If the editor crashes, the window starts it again and offers the draft.

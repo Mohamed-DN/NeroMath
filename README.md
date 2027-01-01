@@ -4,9 +4,9 @@
 
 Write explanations, equations and calculations on the same A4 worksheet. Insert a fraction, limit or matrix from the symbol palette, fill in its fields and carry on typing. No need to memorise LaTeX commands.
 
-[Download RC4](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.4) · [User guide](docs/USER-GUIDE.md) · [Italiano](docs/README.it.md) · [Build from source](docs/BUILD.md)
+[Download 1.0](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0) · [User guide](docs/USER-GUIDE.md) · [Italiano](docs/README.it.md) · [Build from source](docs/BUILD.md)
 
-> Current release: **1.0.0-rc.4**, a release candidate. NeroMath is free, open source and designed for offline use.
+> Current release: **1.0.0**. NeroMath is free, open source and designed for offline use.
 
 ![NeroMath worksheet — earlier editor preview](docs/images/editor.png)
 
@@ -16,12 +16,12 @@ Choose the edition that fits your workflow. All four use the same editor and edi
 
 | Edition | Platform | Download |
 | --- | --- | --- |
-| Portable HTML (no installation) | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-web.html) |
-| Standalone app | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-standalone-x64.zip) |
-| Notepad++ plugin | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-x64.zip) |
-| VS Code extension | Windows, macOS, Linux desktop | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-vscode-1.0.0-rc.4.vsix) |
+| Portable HTML (no installation) | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-web.html) |
+| Standalone app | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-standalone-x64.zip) |
+| Notepad++ plugin | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-x64.zip) |
+| VS Code extension | Windows, macOS, Linux desktop | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-vscode-1.0.0.vsix) |
 
-[SHA-256 checksums](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-SHA256SUMS.txt) · [All releases](https://github.com/Mohamed-DN/NeroMath/releases)
+[SHA-256 checksums](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-SHA256SUMS.txt) · [All releases](https://github.com/Mohamed-DN/NeroMath/releases)
 
 **Not sure which one to choose?** Start with the portable HTML. Save it locally and open it in a desktop browser. It works offline and needs no server, account or Node.js runtime.
 
@@ -32,7 +32,7 @@ Choose the edition that fits your workflow. All four use the same editor and edi
 - **Notepad++:** close Notepad++, install the extracted plugin folder, then open **Plugins > NeroMath > Apri editor matematico** (`Ctrl+Alt+M`). See the [installation instructions](docs/USER-GUIDE.md#install).
 - **VS Code:** install the VSIX using **Extensions: Install from VSIX...**, then run **NeroMath: Open New Worksheet** from the Command Palette.
 
-The two native Windows editions require Microsoft Edge WebView2 Runtime. They are currently unsigned; verify the downloaded hashes and follow your organisation's security policy.
+The two native Windows editions require Microsoft Edge WebView2 Runtime. They have no digital signature, so Windows may warn about an unknown publisher: see [what to do](docs/USER-GUIDE.md#windows-says-the-publisher-is-unknown).
 
 ## Your first worksheet
 

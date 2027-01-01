@@ -8,16 +8,16 @@ Scrivi testo normale e formule nello stesso foglio A4. Clicca o trascina i simbo
 
 ![Anteprima dell'editor](images/editor.png)
 
-## Scarica 1.0.0 RC4
+## Scarica 1.0.0
 
 | Edizione | Sistema | Download |
 | --- | --- | --- |
-| HTML portatile, senza installazione | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-web.html) |
-| Applicazione autonoma | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-standalone-x64.zip) |
-| Plugin Notepad++ | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-x64.zip) |
-| Estensione VS Code desktop | Windows, macOS, Linux | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-vscode-1.0.0-rc.4.vsix) |
+| HTML portatile, senza installazione | Windows, macOS, Linux | [HTML](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-web.html) |
+| Applicazione autonoma | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-standalone-x64.zip) |
+| Plugin Notepad++ | Windows x64 | [ZIP](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-x64.zip) |
+| Estensione VS Code desktop | Windows, macOS, Linux | [VSIX](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-vscode-1.0.0.vsix) |
 
-[Checksum SHA-256](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0-rc.4/NeroMath-1.0.0-rc.4-SHA256SUMS.txt) · [Release](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0-rc.4)
+[Checksum SHA-256](https://github.com/Mohamed-DN/NeroMath/releases/download/v1.0.0/NeroMath-1.0.0-SHA256SUMS.txt) · [Release](https://github.com/Mohamed-DN/NeroMath/releases/tag/v1.0.0)
 
 ## Come iniziare
 
@@ -30,7 +30,7 @@ Scrivi testo normale e formule nello stesso foglio A4. Clicca o trascina i simbo
 
 ## Stato del progetto
 
-RC4 è una versione candidata alla 1.0, non la versione stabile definitiva. La CI su Windows, Ubuntu e macOS ha superato i test della release; le applicazioni native Blood sono solo Windows x64 e non sono ancora firmate. Le modalità HTML e VS Code sono multipiattaforma, senza garanzia per ogni distribuzione o browser. L'anteprima di stampa è il riferimento per le pagine A4.
+La 1.0.0 è la prima versione stabile. La CI su Windows, Ubuntu e macOS ha superato i test della release; le applicazioni native Blood sono solo Windows x64 e non hanno una firma digitale: la [guida](USER-GUIDE.it.md) spiega l'avviso di Windows. Le modalità HTML e VS Code sono multipiattaforma, senza garanzia per ogni distribuzione o browser. L'anteprima di stampa è il riferimento per le pagine A4.
 
 [Build e test](BUILD.md) · [Roadmap](PRODUCT-ROADMAP.md) · [Release gates](RELEASE-GATES.md)
 
