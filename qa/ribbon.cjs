@@ -1,9 +1,9 @@
 /** Real-browser checks for the grouped toolbar in the offline edition. */
-const {chromium}=require("playwright-core");
+const {launch}=require("./browser.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("node:url");
 (async()=>{
-  const browser=await chromium.launch(process.env.NERO_CHROMIUM_PATH?{executablePath:process.env.NERO_CHROMIUM_PATH,headless:true,args:["--no-sandbox"]}:{headless:true,...(process.env.NERO_BROWSER==="chromium"?{}:{channel:process.env.NERO_BROWSER||"msedge"})});
+  const browser=await launch();
   try {
     const version=fs.readFileSync("RELEASE_LABEL","utf8").trim();
     const page=await browser.newPage({viewport:{width:1440,height:900}});

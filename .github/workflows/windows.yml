@@ -20,6 +20,8 @@ jobs:
       - name: Build Blood DLL and shared editor
         shell: powershell
         run: .\build.ps1
+      - name: Check every WebView2 interface ID and vtable slot against the SDK header
+        run: node qa/webview2-abi.cjs
       - name: Install pinned QA dependencies
         run: npm ci --prefix qa --ignore-scripts --no-audit --no-fund
       - name: Test editor in Edge
@@ -50,6 +52,15 @@ jobs:
       - name: Verify real standalone renderer and shutdown
         shell: powershell
         run: .\qa\standalone-smoke.ps1
+      - name: Test real Save, Open and recovery in the standalone application
+        run: node qa/windows-dialogs.cjs
+      - name: Upload the screen of a failed dialog test
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-dialogs-screen
+          path: qa/windows-dialogs.png
+          if-no-files-found: ignore
       - name: Build VS Code extension and run host unit tests
         shell: powershell
         run: .\package-vscode.ps1
@@ -67,6 +78,14 @@ jobs:
           node qa/ribbon.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node qa/annotations.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/damaged-files.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/writing-systems.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/long-print.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa/accessibility.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package all editions and verify common asset hashes
         shell: powershell
@@ -108,6 +127,10 @@ jobs:
           node qa/pagination.cjs
           node qa/ribbon.cjs
           node qa/annotations.cjs
+          node qa/damaged-files.cjs
+          node qa/writing-systems.cjs
+          node qa/long-print.cjs
+          node qa/accessibility.cjs
       - name: Test cross-platform VS Code host protocol
         run: node --test vscode-extension/test/host.test.js
       - name: Upload portable edition evidence

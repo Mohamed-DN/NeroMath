@@ -1,9 +1,10 @@
-const {chromium}=require("playwright-core"),assert=require("node:assert/strict"),http=require("node:http"),fs=require("node:fs"),path=require("node:path");
+const assert=require("node:assert/strict"),http=require("node:http"),fs=require("node:fs"),path=require("node:path");
+const {launch}=require("./browser.cjs");
 const root=path.resolve(__dirname,"../assets"),mime={".html":"text/html",".css":"text/css",".js":"application/javascript",".woff2":"font/woff2",".wav":"audio/wav",".woff":"font/woff"};
 const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://127.0.0.1").pathname;const f=path.resolve(root,"."+u);if(!f.startsWith(root+path.sep)||!fs.existsSync(f)){res.writeHead(404);res.end();return;}res.setHeader("Content-Type",mime[path.extname(f)]||"application/octet-stream");fs.createReadStream(f).pipe(res);});
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
- const browser=await chromium.launch({channel:"msedge",headless:true});
+ const browser=await launch();
  const page=await browser.newPage({viewport:{width:1300,height:1000}});
  const errors=[],remote=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(!r.url().startsWith("http://127.0.0.1:")&&!r.url().startsWith("data:")&&!r.url().startsWith("blob:"))remote.push(r.url());});
  await page.addInitScript(()=>{window.__messages=[];const listeners=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:s=>window.__messages.push(s),addEventListener:(name,fn)=>listeners.push(fn)};window.__nativeReply=s=>listeners.forEach(fn=>fn({data:s}));});
@@ -99,12 +100,12 @@ console.log("DRAG FORMULA AT EXACT TEXT CARET: OK");
  await page.evaluate(()=>window.NeroMathQA.importProject(JSON.stringify({version:2,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Keep this draft"}]}]}})));
  await page.locator(".ProseMirror").click();await page.keyboard.press("End");await page.keyboard.type("!");
  await page.evaluate(()=>window.NeroMathQA.runAutosave());
- await page.evaluate(()=>window.__messages.length=0);
- const snapshot=await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2"));
+ const snapshot=await page.evaluate(()=>window.__messages.filter(x=>x.startsWith("autosave|")).at(-1));
  assert.ok(snapshot.includes("Keep this draft"));
+ await page.evaluate(()=>window.__messages.length=0);
  page.once("dialog",d=>d.accept());await page.locator("#loadproject").click();
  await page.evaluate(()=>window.__nativeReply("load|{invalid-json"));
- assert.equal(await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2")),snapshot);
+ assert.equal(await page.evaluate(()=>localStorage.getItem("neromath.autosave.v2")),null,"host drafts must not be shared through browser storage");
  assert.ok((await page.locator(".ProseMirror").textContent()).includes("Keep this draft"));
  assert.ok(!(await page.evaluate(()=>window.__messages.includes("clearautosave|1"))));
  // A successful open, in contrast, clears the previous recovery slot.

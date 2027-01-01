@@ -2,11 +2,11 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs/promises");
 const path=require("node:path");
-const {chromium}=require("../../qa/node_modules/playwright-core");
+const {launch}=require("../../qa/browser.cjs");
 const {printableHtml}=require("../host");
 (async()=>{
   const text=(tag,children,attrs={})=>({tag,children,attrs});
-  const browser=await chromium.launch({channel:"msedge",headless:true});
+  const browser=await launch();
   try{
     const page=await browser.newPage();
     const raster=await page.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=160;canvas.height=90;const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,160,90);ctx.strokeStyle="#225c99";ctx.beginPath();ctx.moveTo(4,86);ctx.lineTo(156,4);ctx.stroke();return canvas.toDataURL("image/png");});

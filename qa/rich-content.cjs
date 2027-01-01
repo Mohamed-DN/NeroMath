@@ -1,5 +1,5 @@
 /** Browser-level adversarial project and long-document roundtrip QA. */
-const {chromium}=require("playwright-core");
+const {launch}=require("./browser.cjs");
 const assert=require("node:assert/strict");
 const http=require("node:http");
 const fs=require("node:fs");
@@ -13,7 +13,7 @@ const server=http.createServer((req,res)=>{
 });
 (async()=>{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-  const browser=await chromium.launch({channel:"msedge",headless:true});
+  const browser=await launch();
   try {
     const page=await browser.newPage({viewport:{width:1300,height:1000}});
     const errors=[],remote=[];
