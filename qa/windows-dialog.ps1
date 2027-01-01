@@ -28,9 +28,8 @@ public static class NeroDialog {
  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
- [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)] static extern IntPtr SendText(IntPtr h,uint m,IntPtr w,string l,uint f,uint t,out IntPtr r);
  [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)] static extern IntPtr ReadText(IntPtr h,uint m,IntPtr w,StringBuilder l,uint f,uint t,out IntPtr r);
- [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ [DllImport("user32.dll",EntryPoint="PostMessageW")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  static string Class(IntPtr h){var s=new StringBuilder(256);GetClassName(h,s,256);return s.ToString();}
  static List<IntPtr> Children(IntPtr h){var all=new List<IntPtr>();EnumChildWindows(h,(c,l)=>{all.Add(c);return true;},IntPtr.Zero);return all;}
  // The topmost enabled dialog: a question in front of a file dialog disables it.
@@ -40,7 +39,8 @@ public static class NeroDialog {
  // A task dialog (the overwrite question) has no WM_COMMAND buttons of its own.
  public static bool IsTask(IntPtr dialog){foreach(var c in Children(dialog))if(Class(c)=="DirectUIHWND")return true;return false;}
  public static string Get(IntPtr h){var s=new StringBuilder(2048);IntPtr r;ReadText(h,0x0D,(IntPtr)2048,s,2,3000,out r);return s.ToString();}
- public static void Set(IntPtr h,string text){IntPtr r;SendText(h,0x0C,IntPtr.Zero,text,2,3000,out r);}
+ // Type like a person: the dialog does not notice a text that is only set.
+ public static void Type(IntPtr h,string text){PostMessage(h,0xB1,IntPtr.Zero,(IntPtr)(-1));foreach(char c in text)PostMessage(h,0x102,(IntPtr)c,(IntPtr)1);}
  public static string Describe(IntPtr dialog){var s=new StringBuilder();foreach(var c in Children(dialog))s.AppendLine(Class(c)+" id="+GetDlgCtrlID(c)+" visible="+IsWindowVisible(c)+" \""+Get(c)+"\"");return s.ToString();}
 }
 "@
@@ -71,8 +71,9 @@ try {
     Write-Output ('title|'+[NeroDialog]::Get($dialog))
     Write-Output ('proposed|'+$proposed)
     if($Action -eq 'fill'){
-        [NeroDialog]::Set($box,$Path)
-        if([NeroDialog]::Get($box) -ne $Path){throw 'The path was not accepted by the name box.'}
+        [NeroDialog]::Type($box,$Path)
+        Wait-Until { [NeroDialog]::Get($box) -ceq $Path } 'the name box to take the path' 8 | Out-Null
+        Start-Sleep -Milliseconds 300
         [NeroDialog]::PostMessage($dialog,0x111,[IntPtr]1,[IntPtr]::Zero)|Out-Null
     } elseif($Action -eq 'cancel'){
         [NeroDialog]::PostMessage($dialog,0x111,[IntPtr]2,[IntPtr]::Zero)|Out-Null

@@ -9,7 +9,7 @@ const {spawn,execFileSync}=require("node:child_process");
 const {chromium}=require("playwright-core");
 if(process.platform!=="win32")throw new Error("This test drives Windows dialogs.");
 const exe=path.resolve("dist-standalone/NeroMath/NeroMath.exe");
-const root=fs.mkdtempSync(path.join(os.tmpdir(),"neromath-dialogs-"));
+const root=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),"neromath-dialogs-")));
 const data=path.join(root,"data"),files=path.join(root,"Compiti è π");
 fs.mkdirSync(data);fs.mkdirSync(files);
 const read=name=>fs.readFileSync(path.join(files,name),"utf8");
