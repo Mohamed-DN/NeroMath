@@ -1,5 +1,17 @@
 # Changes
 
+## Unreleased
+
+- After a power cut or a restart the last draft is always offered, and a damaged draft no longer hides an older good one.
+- If the editor crashes, the window starts it again and offers the draft.
+- Arabic and Hebrew: paragraphs, lists, tables and arrow keys follow the direction of the text, on screen and on paper.
+- Printed equations wider than the page continue on the next line instead of being cut.
+- Tab leaves the worksheet, so every control can be reached without a mouse. Better contrast with dark paper.
+- Windows application: sharp text on high-resolution screens, and a first window that fits the screen.
+- Two windows open together no longer offer each other's draft.
+- Real Save and Open dialogs, damaged files, long prints, writing systems and accessibility are tested at every build.
+- The user guides explain the Windows warning about an unknown publisher.
+
 ## 1.0.0-rc.4 (release candidate)
 
 - Explicit project creator and maintainer attribution, with GPL warranty and liability notice in every distribution.
