@@ -10,6 +10,7 @@ Run from the repository root:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
+node qa/webview2-abi.cjs
 npm ci --prefix qa --ignore-scripts
 node qa/word-smoke.cjs
 node qa/continuous-writing.cjs
@@ -22,6 +23,7 @@ cmd /c qa-native.cmd
 .\build-standalone.ps1 -SkipPluginBuild
 node qa/standalone-adapter.cjs
 .\qa\standalone-smoke.ps1
+node qa/windows-dialogs.cjs
 .\package-vscode.ps1
 node vscode-extension/test/print-smoke.cjs
 node package-web.cjs
@@ -29,6 +31,10 @@ node qa/web-portable.cjs
 node qa/pagination.cjs
 node qa/ribbon.cjs
 node qa/annotations.cjs
+node qa/damaged-files.cjs
+node qa/writing-systems.cjs
+node qa/long-print.cjs
+node qa/accessibility.cjs
 .\package-editions.ps1
 ```
 
@@ -37,6 +43,8 @@ node qa/annotations.cjs
 - `blood test` verifies protocol parsing, Markdown wrapping, theme color formatting, dock geometry, Win64 MSVC ABI struct sizes, path helpers, and COM handler layout.
 - `qa-native.cmd` builds `NativeQaBlood.exe` in Blood, loads `NeroMath.dll` dynamically to verify all 6 Notepad++ exports, dock registration, real WebView2-to-Scintilla messages, forged message rejection, isolated large autosave/clear, and clean shutdown, and runs a real WebView2 A4 `PrintToPdf` check (`qa/native-print.pdf`).
 - `qa/word-smoke.cjs` tests typing, inline/block math, drag/drop at an exact caret, autosave/recovery, multipage A4 guides, IT/EN switching, keyboard shortcuts, accessibility, themes, keypad layout, deduplication, and zero remote requests.
+- `qa/windows-dialogs.cjs` drives the real `NeroMath.exe` and its Windows dialogs. Run it from a normal prompt: WebView2 ignores the debugging port when the program is elevated (the workflow sets a machine policy for its disposable runner).
+- The editor tests use Microsoft Edge. Set `NERO_BROWSER=chromium`, or `NERO_CHROMIUM_PATH` to a browser, to use another one.
 
 To package all tested editions, run `.\package-editions.ps1`. It verifies byte-identical editor bundle, CSS and MathLive across the native and VS Code deliverables, and verifies the shared editor embedded in the portable browser HTML, then generates the plugin ZIP, standalone ZIP, VSIX, single HTML, and SHA-256 manifest. The single-plugin `package.ps1` remains available. No repository write or automatic release upload is performed.
 

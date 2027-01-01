@@ -35,7 +35,7 @@ public static class NeroDialog {
  static List<IntPtr> Children(IntPtr h){var all=new List<IntPtr>();EnumChildWindows(h,(c,l)=>{all.Add(c);return true;},IntPtr.Zero);return all;}
  // The topmost enabled dialog: a question in front of a file dialog disables it.
  public static IntPtr Dialog(uint pid){IntPtr found=IntPtr.Zero;EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&IsWindowVisible(h)&&IsWindowEnabled(h)&&Class(h)=="#32770"){found=h;return false;}return true;},IntPtr.Zero);return found;}
- public static IntPtr Main(uint pid){IntPtr found=IntPtr.Zero;EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&Class(h)=="NeroMathStandaloneWindow"){found=h;return false;}return true;},IntPtr.Zero);return found;}
+ public static IntPtr MainWindow(uint pid){IntPtr found=IntPtr.Zero;EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&Class(h)=="NeroMathStandaloneWindow"){found=h;return false;}return true;},IntPtr.Zero);return found;}
  public static IntPtr NameBox(IntPtr dialog){foreach(var c in Children(dialog))if(Class(c)=="Edit"&&IsWindowVisible(c)&&Class(GetParent(c))=="ComboBox")return c;return IntPtr.Zero;}
  // A task dialog (the overwrite question) has no WM_COMMAND buttons of its own.
  public static bool IsTask(IntPtr dialog){foreach(var c in Children(dialog))if(Class(c)=="DirectUIHWND")return true;return false;}
@@ -50,7 +50,7 @@ function Wait-Until($check,[string]$label,[int]$seconds=20){
     throw "Timeout: $label"
 }
 if($Action -eq 'close'){
-    $main=[NeroDialog]::Main($ProcessId)
+    $main=[NeroDialog]::MainWindow($ProcessId)
     if($main -eq [IntPtr]::Zero){throw 'Main window not found.'}
     [NeroDialog]::PostMessage($main,0x10,[IntPtr]::Zero,[IntPtr]::Zero)|Out-Null
     return
