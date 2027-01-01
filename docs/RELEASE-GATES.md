@@ -41,7 +41,7 @@ Windows runner with Edge and WebView2.
 
 - **No digital signature.** NeroMath has no budget. The user guides explain the
   Windows warning. SignPath Foundation signs open source programs without
-  charge, but asks for one that is already released: its owner can apply after 1.0.
+  charge, but asks for one that is already released: its owner can apply now.
 - **The plugin stays in memory until Notepad++ closes.** Unloading a Blood 0.0.28
   DLL crashes its host ([details](BLOOD-LIFECYCLE.md)).
 - **No outside audit** of the COM code.
@@ -49,11 +49,11 @@ Windows runner with Edge and WebView2.
   different scales side by side, sessions of many hours, old versions of
   Notepad++ and WebView2.
 
-## Left for the release itself
+## Provenance
 
-- The owner's yes to publish 1.0.
-- `RELEASE_LABEL`, the changelog title and the download links change to 1.0.0.
-- The release workflow adds GitHub's free build provenance, so that anyone can
-  check that a file was built from this repository.
+The files of a build on `main` carry GitHub's build provenance. It shows that a
+file was built from this repository, by which workflow and from which commit:
+
+    gh attestation verify FILE --repo Mohamed-DN/NeroMath
 
 Keep all public release claims tied to reproducible evidence.
